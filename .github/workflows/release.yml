@@ -25,6 +25,19 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Download bundled SIL OFL 1.1 racing fonts
+        run: |
+          mkdir -p assets/fonts
+          BASE="https://raw.githubusercontent.com/google/fonts/main/ofl"
+          curl -fsSL -o assets/fonts/RussoOne-Regular.ttf "${BASE}/russoone/RussoOne-Regular.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-Regular.ttf "${BASE}/chakrapetch/ChakraPetch-Regular.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-Medium.ttf "${BASE}/chakrapetch/ChakraPetch-Medium.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-SemiBold.ttf "${BASE}/chakrapetch/ChakraPetch-SemiBold.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-Bold.ttf "${BASE}/chakrapetch/ChakraPetch-Bold.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-BoldItalic.ttf "${BASE}/chakrapetch/ChakraPetch-BoldItalic.ttf"
+          curl -fsSL -o assets/fonts/SpaceMono-Regular.ttf "${BASE}/spacemono/SpaceMono-Regular.ttf"
+          curl -fsSL -o assets/fonts/SpaceMono-Bold.ttf "${BASE}/spacemono/SpaceMono-Bold.ttf"
+
       - name: Install Dart & Flutter dependencies
         run: flutter pub get
 
@@ -116,6 +129,19 @@ jobs:
               fi
             } >> "${GITHUB_ENV}"
           fi
+
+      - name: Download bundled SIL OFL 1.1 racing fonts
+        run: |
+          mkdir -p assets/fonts
+          BASE="https://raw.githubusercontent.com/google/fonts/main/ofl"
+          curl -fsSL -o assets/fonts/RussoOne-Regular.ttf "${BASE}/russoone/RussoOne-Regular.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-Regular.ttf "${BASE}/chakrapetch/ChakraPetch-Regular.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-Medium.ttf "${BASE}/chakrapetch/ChakraPetch-Medium.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-SemiBold.ttf "${BASE}/chakrapetch/ChakraPetch-SemiBold.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-Bold.ttf "${BASE}/chakrapetch/ChakraPetch-Bold.ttf"
+          curl -fsSL -o assets/fonts/ChakraPetch-BoldItalic.ttf "${BASE}/chakrapetch/ChakraPetch-BoldItalic.ttf"
+          curl -fsSL -o assets/fonts/SpaceMono-Regular.ttf "${BASE}/spacemono/SpaceMono-Regular.ttf"
+          curl -fsSL -o assets/fonts/SpaceMono-Bold.ttf "${BASE}/spacemono/SpaceMono-Bold.ttf"
 
       - name: Install Dart & Flutter dependencies
         run: flutter pub get

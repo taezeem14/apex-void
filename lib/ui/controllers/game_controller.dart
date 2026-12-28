@@ -71,6 +71,7 @@ class GameController extends ChangeNotifier {
 
   SaveSnapshot _snapshot;
   QualityPreference _qualityPreference;
+  RaceRenderMode _renderMode = RaceRenderMode.autoSafe3d;
   ChampionshipSeries _championship = ChampionshipSeries.createDefault();
   ReplayData? _lastReplay;
   bool _loaded = false;
@@ -79,6 +80,7 @@ class GameController extends ChangeNotifier {
 
   SaveSnapshot get snapshot => _snapshot;
   QualityPreference get qualityPreference => _qualityPreference;
+  RaceRenderMode get renderMode => _renderMode;
   ChampionshipSeries get championship => _championship;
   ReplayData? get lastReplay => _lastReplay;
   bool get isLoaded => _loaded;
@@ -135,6 +137,12 @@ class GameController extends ChangeNotifier {
   void setQualityPreference(QualityPreference pref) {
     if (_qualityPreference == pref) return;
     _qualityPreference = pref;
+    notifyListeners();
+  }
+
+  void setRenderMode(RaceRenderMode mode) {
+    if (_renderMode == mode) return;
+    _renderMode = mode;
     notifyListeners();
   }
 
