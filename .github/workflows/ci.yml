@@ -150,7 +150,7 @@ jobs:
             echo "### APEX//VOID Android APK Summary"
             echo ""
             echo "- **Signing mode**: \`${SIGNING_MODE}\`"
-            echo "- **Target**: \`android-arm64\` (\`arm64-v8a\`, \`minSdk 29\`)"
+            echo "- **Target**: \`android-arm64\` (\`arm64-v8a\`, \`minSdk 28\` / Android 9+)"
             echo "- **Flutter**: \`3.47.6\`"
             echo ""
             echo "| Artifact | Size (bytes) | Size (MiB) | SHA-256 |"
@@ -179,7 +179,7 @@ jobs:
         run: rm -f "${RUNNER_TEMP}/upload-keystore.jks"
 
   publish-m0-prerelease:
-    name: Publish v0.1.0-m0 Pre-release
+    name: Publish v0.2.0-m1 Pre-release
     needs: build-android-m0
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -203,9 +203,9 @@ jobs:
         run: |
           : > SHA256SUMS.txt
           {
-            echo "## APEX//VOID v0.1.0-m0 (M0 Test Pre-release)"
+            echo "## APEX//VOID v0.2.0-m1 (M1 Test Pre-release)"
             echo ""
-            echo "Android \`arm64-v8a\` test build (\`minSdk 29\`, landscape, Impeller Vulkan + Flutter GPU, \`flutter_scene: 0.25.1\`)."
+            echo "Android \`arm64-v8a\` test build (\`minSdk 28\` / Android 9+, landscape, Impeller + Flutter GPU, \`flutter_scene: 0.25.1\`)."
             echo ""
             echo "> **Signing note**: Debug-signed test build unless all four Android release signing secrets are configured in repository settings. Never commit keystores to the repo."
             echo ""
@@ -232,12 +232,12 @@ jobs:
             echo ""
           } >> release-notes.md
 
-      - name: Publish v0.1.0-m0 GitHub Pre-release
+      - name: Publish v0.2.0-m1 GitHub Pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-m0
+          tag_name: v0.2.0-m1
           target_commitish: ${{ github.sha }}
-          name: APEX//VOID v0.1.0-m0 (Test Build)
+          name: APEX//VOID v0.2.0-m1 (Drivable Car + Android 9 Fix)
           prerelease: true
           make_latest: 'false'
           body_path: release-notes.md

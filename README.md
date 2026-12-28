@@ -4,7 +4,7 @@ A 3D arcade racing game built with Flutter, **Impeller (Vulkan)**, **Flutter GPU
 
 ## Target Platform
 
-- **Android** (`arm64-v8a`, `minSdk 29`)
+- **Android** (`arm64-v8a`, `minSdk 28` / Android 9+)
 - **Orientation**: Landscape only (`sensorLandscape`)
 - **Renderer**: Impeller with Vulkan backend + Flutter GPU enabled (`io.flutter.embedding.android.EnableFlutterGPU`)
 - **Application ID**: `com.apexvoid.game`

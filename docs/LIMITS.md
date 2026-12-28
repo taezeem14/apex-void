@@ -28,9 +28,12 @@ without hiding trade-offs.
 
 ## Platform & Device Scope
 
-- **Android `arm64` landscape only**: Initial builds target 64-bit ARM Android
-  devices locked to landscape orientation. Portrait layouts and 32-bit `armeabi-v7a`
-  binaries are out of scope.
+- **Android `arm64` landscape only (`minSdk 28` / Android 9+)**: Initial builds
+  target 64-bit ARM Android 9+ devices locked to landscape orientation.
+  Devices on API 28 (Android 9) or without Vulkan run Impeller's OpenGL ES
+  path where supported; if Flutter GPU fails to start at runtime, the app
+  shows `UnsupportedDeviceScreen` instead of failing to parse/install.
+  Portrait layouts and 32-bit `armeabi-v7a` binaries are out of scope.
 - **Unverified hardware performance on M0**: Frame-rate targets (`60 FPS`
   Medium/High, `30 FPS` Low) must be validated on physical arm64 Vulkan devices
   as milestones progress; emulator timing is not representative.
