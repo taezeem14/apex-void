@@ -94,9 +94,9 @@ class GameController extends ChangeNotifier {
   int get playerLevel => Economy.levelForTotalXp(_snapshot.totalXp);
   double get levelProgress => Economy.levelProgressFraction(_snapshot.totalXp);
 
-  VehicleSpec get activeCarSpec => _snapshot.garage.activeVehicleSpec();
+  VehicleSpec get activeCarSpec => _snapshot.garage.activeUpgradedSpec;
   CarCustomization get activeCustomization =>
-      _snapshot.garage.activeCustomization;
+      _snapshot.garage.customizationFor(_snapshot.garage.selectedCarId);
 
   ReplayData? ghostReplayFor(int seed, BiomeType biome) =>
       _ghostReplays['${biome.name}_$seed'];
@@ -203,7 +203,7 @@ class GameController extends ChangeNotifier {
     final garage = _snapshot.garage;
     if (garage.ownsWheel(carId, style)) {
       _snapshot = _snapshot.copyWith(
-        garage: garage.equipWheel(carId, style),
+        garage: garage.selectWheel(carId, style),
         updatedAtUtc: DateTime.now().toUtc(),
       );
       _persist();
@@ -265,31 +265,37 @@ class GameController extends ChangeNotifier {
   }
 
   void _evaluateGarageAchievements() {
-    final ctx = AchievementContext(
-      ownedCarsCount: _snapshot.garage.ownedCarIds.length,
-      totalRacesCompleted: _snapshot.totalRacesCompleted,
-      totalWins: _snapshot.totalWins,
-      completedDailiesCount: _snapshot.completedDailyDateKeys.length,
-      hasVoidTierWin: false,
-      position: 8,
-      finished: false,
-      cleanLaps: 0,
-      maxSpeedKmh: 0,
-      driftScore: 0,
+    const ctx = AchievementContext(
       mode: GameMode.quickRace,
       biome: BiomeType.coastal,
       weather: WeatherType.clear,
       difficulty: AiDifficulty.pro,
+      position: 8,
+      finished: false,
     );
     final eval = _snapshot.achievements.evaluate(
-      ctx,
+      AchievementContext(
+        mode: ctx.mode,
+        biome: ctx.biome,
+        weather: ctx.weather,
+        difficulty: ctx.difficulty,
+        position: ctx.position,
+        finished: ctx.finished,
+        ownedCarCount: _snapshot.garage.ownedCarCount,
+      ),
       nowUtc: DateTime.now().toUtc(),
     );
     if (eval.newlyUnlocked.isNotEmpty) {
+      var bonusCredits = 0;
+      var bonusXp = 0;
+      for (final event in eval.newlyUnlocked) {
+        bonusCredits += event.rewardCredits;
+        bonusXp += event.rewardXp;
+      }
       _snapshot = _snapshot.copyWith(
         achievements: eval.tracker,
-        credits: _snapshot.credits + eval.bonusCredits,
-        totalXp: _snapshot.totalXp + eval.bonusXp,
+        credits: _snapshot.credits + bonusCredits,
+        totalXp: _snapshot.totalXp + bonusXp,
       );
     }
   }
@@ -358,29 +364,32 @@ class GameController extends ChangeNotifier {
 
     final eval = next.achievements.evaluate(
       AchievementContext(
-        position: playerPosition,
-        finished: true,
         mode: mode,
         biome: biome,
         weather: weather,
         difficulty: difficulty,
+        position: playerPosition,
+        finished: true,
         driftScore: driftScore,
+        topSpeedKmh: maxSpeedKmh,
         cleanLaps: cleanLaps,
-        maxSpeedKmh: maxSpeedKmh,
-        ownedCarsCount: next.garage.ownedCarIds.length,
-        totalRacesCompleted: next.totalRacesCompleted,
-        totalWins: next.totalWins,
-        completedDailiesCount: next.completedDailyDateKeys.length,
-        hasVoidTierWin:
-            playerPosition == 1 && difficulty == AiDifficulty.voidTier,
+        ownedCarCount: next.garage.ownedCarCount,
+        dailyChallengeCompleted: dailyCompleted,
       ),
       nowUtc: DateTime.now().toUtc(),
     );
 
+    var bonusCredits = 0;
+    var bonusXp = 0;
+    for (final event in eval.newlyUnlocked) {
+      bonusCredits += event.rewardCredits;
+      bonusXp += event.rewardXp;
+    }
+
     _snapshot = next.copyWith(
       achievements: eval.tracker,
-      credits: next.credits + eval.bonusCredits,
-      totalXp: next.totalXp + eval.bonusXp,
+      credits: next.credits + bonusCredits,
+      totalXp: next.totalXp + bonusXp,
     );
 
     if (isChampionshipRound) {

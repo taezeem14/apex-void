@@ -122,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             Text(
                               '${activeCar.name} • LVL ${ctrl.playerLevel} • '
                               '${snap.totalWins} WINS • '
-                              '${snap.achievements.unlockedCount}/${AchievementCatalog.all.length} ACH',
+                              '${snap.achievements.unlockedCount}/${allAchievements.length} ACH',
                               style: ApexTextStyles.sectionTag,
                             ),
                           ],

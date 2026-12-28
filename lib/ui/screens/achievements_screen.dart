@@ -13,7 +13,7 @@ class AchievementsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tracker = controller.snapshot.achievements;
-    const all = AchievementCatalog.all;
+    const all = allAchievements;
     final unlockedCount = tracker.unlockedCount;
 
     return Scaffold(
@@ -115,7 +115,7 @@ class AchievementsScreen extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            '+${def.creditReward} CR • +${def.xpReward} XP',
+                            '+${def.rewardCredits} CR • +${def.rewardXp} XP',
                             style: ApexTextStyles.monoLabel.copyWith(
                               fontSize: 9,
                               color: unlocked

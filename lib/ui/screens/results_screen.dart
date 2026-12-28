@@ -1,3 +1,4 @@
+import 'package:apex_void/meta/meta.dart';
 import 'package:apex_void/ui/controllers/game_controller.dart';
 import 'package:apex_void/ui/screens/championship_screen.dart';
 import 'package:apex_void/ui/screens/garage_screen.dart';
@@ -192,7 +193,7 @@ class ResultsScreen extends StatelessWidget {
                         const SizedBox(height: 4),
                         for (final a in outcome.newlyUnlockedAchievements)
                           Text(
-                            '• ${a.definition.title}',
+                            '• ${achievementDefFor(a.id).title}',
                             style: ApexTextStyles.monoLabel.copyWith(
                               color: ApexColors.primary,
                             ),

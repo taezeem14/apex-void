@@ -11,15 +11,14 @@ import 'audio_settings.dart';
 final class AudioMixer {
   /// Creates a mixer with optional initial [settings] and tuning thresholds.
   AudioMixer({
-    AudioSettings settings = const AudioSettings(),
+    this.settings = const AudioSettings(),
     this.windReferenceSpeedMs = 78.0,
     this.impactThreshold = 0.08,
     this.impactFullScale = 1.0,
     this.impactCooldownSec = 0.14,
   }) : assert(windReferenceSpeedMs > 0.0, 'windReferenceSpeedMs must be > 0'),
        assert(impactFullScale > 0.0, 'impactFullScale must be > 0'),
-       assert(impactCooldownSec >= 0.0, 'impactCooldownSec must be >= 0'),
-       _settings = settings;
+       assert(impactCooldownSec >= 0.0, 'impactCooldownSec must be >= 0');
 
   /// Speed in m/s at which squared aerodynamic wind gain reaches `1.0`.
   final double windReferenceSpeedMs;
@@ -33,13 +32,8 @@ final class AudioMixer {
   /// Minimum delay in seconds between consecutive impact transient triggers.
   final double impactCooldownSec;
 
-  AudioSettings _settings;
-
   /// Active volume sliders and mute state applied to `*Output` gains.
-  AudioSettings get settings => _settings;
-  set settings(AudioSettings value) {
-    _settings = value;
-  }
+  AudioSettings settings;
 
   // ---------------------------------------------------------------------------
   // Engine layer state (sub-bass rumble, mid growl, high scream, turbo whine).
@@ -269,10 +263,10 @@ final class AudioMixer {
     musicFilterCutoffNorm = _clamp01(0.25 + 0.75 * musicIntensity);
 
     // 7. Apply bus settings and global mute once per tick.
-    final engineBus = _settings.effectiveEngine;
-    final sfxBus = _settings.effectiveSfx;
-    final musicBus = _settings.effectiveMusic;
-    final crowdBus = _settings.effectiveCrowd;
+    final engineBus = settings.effectiveEngine;
+    final sfxBus = settings.effectiveSfx;
+    final musicBus = settings.effectiveMusic;
+    final crowdBus = settings.effectiveCrowd;
 
     engineSubOutput = engineSubGain * engineBus;
     engineMidOutput = engineMidGain * engineBus;

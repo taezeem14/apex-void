@@ -308,14 +308,18 @@ class _GarageScreenState extends State<GarageScreen> {
                                     spacing: 6,
                                     runSpacing: 6,
                                     children: <Widget>[
-                                      for (final hex in CarPaint.presets)
+                                      for (final preset in CarPaint.presets)
                                         InkWell(
                                           onTap: owned
                                               ? () => widget.controller
                                                     .updatePaint(
                                                       baseSpec.id,
                                                       custom.paint.copyWith(
-                                                        colorHex: hex,
+                                                        colorHex:
+                                                            preset.colorHex,
+                                                        metallic:
+                                                            preset.metallic,
+                                                        matte: preset.matte,
                                                       ),
                                                     )
                                               : null,
@@ -323,14 +327,16 @@ class _GarageScreenState extends State<GarageScreen> {
                                             width: 24,
                                             height: 24,
                                             decoration: BoxDecoration(
-                                              color: Color(hex),
+                                              color: Color(preset.colorHex),
                                               border: Border.all(
                                                 color:
-                                                    custom.paint.colorHex == hex
+                                                    custom.paint.colorHex ==
+                                                        preset.colorHex
                                                     ? ApexColors.textPrimary
                                                     : ApexColors.border,
                                                 width:
-                                                    custom.paint.colorHex == hex
+                                                    custom.paint.colorHex ==
+                                                        preset.colorHex
                                                     ? 2
                                                     : 1,
                                               ),
