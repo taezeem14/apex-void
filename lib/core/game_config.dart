@@ -1,13 +1,28 @@
+/// Rendering pipeline selected by the player for race sessions.
+enum RaceRenderMode {
+  /// Default GLES-safe 3D pipeline (disables bloom, SSR, god rays, fog, 3D LUT,
+  /// and procedural pixel uploads to prevent Android 9 white screens).
+  autoSafe3d,
+
+  /// Full 3D PBR pipeline including procedural normal/ORM textures, fog, bloom,
+  /// 3D color-grading LUT, SSR, and god rays (recommended for Vulkan devices).
+  full3d,
+
+  /// Pure Flutter Canvas 2D neon-arcade fallback powered by the same 120 Hz
+  /// physics, AI field, spline track, and rules engine.
+  arcade2d,
+}
+
 /// Global compile-time configuration constants for APEX//VOID.
 abstract final class GameConfig {
   /// Display name of the application.
   static const String appName = 'APEX//VOID';
 
   /// Active development milestone identifier.
-  static const String milestone = 'M7-RC';
+  static const String milestone = 'M8';
 
   /// Semantic application version matching pubspec metadata.
-  static const String version = '0.9.0';
+  static const String version = '0.10.0';
 
   /// Fixed simulation tick rate in hertz.
   static const int fixedStepHz = 120;
