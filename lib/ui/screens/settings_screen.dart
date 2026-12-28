@@ -3,6 +3,7 @@ import 'package:apex_void/meta/meta.dart';
 import 'package:apex_void/ui/controllers/game_controller.dart';
 import 'package:apex_void/ui/theme/apex_theme.dart';
 import 'package:apex_void/ui/widgets/apex_button.dart';
+import 'package:apex_void/vehicle/vehicle.dart' show ControlScheme;
 import 'package:flutter/material.dart';
 
 /// Settings screen covering quality tiers, controls, assists, audio bus sliders,

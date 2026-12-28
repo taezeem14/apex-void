@@ -109,6 +109,7 @@ class _RaceScreenState extends State<RaceScreen> {
   int _cleanLaps = 0;
   int _currentLapWallHits = 0;
   double _maxSpeedKmh = 0.0;
+  double _lastImpactSpeed = 0.0;
   double _photoYaw = 0.6;
   double _photoPitch = 0.25;
   double _photoDist = 7.5;
@@ -282,7 +283,7 @@ class _RaceScreenState extends State<RaceScreen> {
     if (_pendingReset || _touchInput.resetPressed) {
       _pendingReset = false;
       _touchInput.resetPressed = false;
-      _rules.resetToTrack(_playerCar, _playerProgress, track);
+      _rules.resetToTrack(_playerCar, _playerProgress, track: track);
       _playerCar.state.computeInterpolated(
         1.0,
         _playerInterpPos,
@@ -298,6 +299,7 @@ class _RaceScreenState extends State<RaceScreen> {
         !_rules.isFinished;
 
     final prevLap = _playerProgress.lap;
+    _lastImpactSpeed = 0.0;
     final alpha = _timestep.step(deltaSeconds, (double fixedDt) {
       final falseStartBlocked = _playerProgress.falseStartPenaltySec > 0.0;
       _playerCar.step(
@@ -308,20 +310,30 @@ class _RaceScreenState extends State<RaceScreen> {
         allowMotion: allowMotion && !falseStartBlocked,
         globalGripScale: gripScale,
       );
+      final preVx = _playerCar.state.velocity.x;
+      final preVz = _playerCar.state.velocity.z;
       surface.resolveWallCollision(
         _playerCar.state.position,
         _playerCar.state.velocity,
         _playerSpec.bodyWidth * 0.5,
         _wallHit,
       );
-      if (_wallHit.hit && _wallHit.impactSpeed > 4.0) {
-        _currentLapWallHits++;
-        if (widget.controller.damageEnabled) {
-          _playerCar.applyImpact(_wallHit.impactSpeed * _playerSpec.massKg, 0);
+      if (_wallHit.hit) {
+        final dvx = _playerCar.state.velocity.x - preVx;
+        final dvz = _playerCar.state.velocity.z - preVz;
+        final impactSpeed = math.sqrt(dvx * dvx + dvz * dvz);
+        if (impactSpeed > _lastImpactSpeed) {
+          _lastImpactSpeed = impactSpeed;
         }
-        if (widget.controller.snapshot.accessibility.hapticsEnabled &&
-            _wallHit.impactSpeed > 9.0) {
-          unawaited(HapticFeedback.lightImpact());
+        if (impactSpeed > 4.0) {
+          _currentLapWallHits++;
+          if (widget.controller.damageEnabled) {
+            _playerCar.applyImpact(impactSpeed * _playerSpec.massKg, 0);
+          }
+          if (widget.controller.snapshot.accessibility.hapticsEnabled &&
+              impactSpeed > 9.0) {
+            unawaited(HapticFeedback.lightImpact());
+          }
         }
       }
 
@@ -395,7 +407,7 @@ class _RaceScreenState extends State<RaceScreen> {
       isBoosting: _playerCar.state.isBoosting,
       maxSkidIntensity: maxSkid,
       speedMs: _playerCar.state.speedMs,
-      impactImpulse: _wallHit.hit ? (_wallHit.impactSpeed / 25.0) : 0.0,
+      impactImpulse: _lastImpactSpeed > 0.0 ? (_lastImpactSpeed / 25.0) : 0.0,
       isDrifting: _playerCar.state.isDrifting,
       crowdProximity: _playerProgress.lap == widget.laps ? 0.65 : 0.2,
       raceIntensity: _hasActiveAi ? 0.75 : 0.45,
@@ -841,7 +853,6 @@ class _RaceTelemetryStrip extends StatelessWidget {
         children: <Widget>[
           Container(
             decoration: ApexMetrics.panelDecoration(
-              color: ApexColors.surfacePanel,
               cut: ApexMetrics.cutSmall,
             ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),

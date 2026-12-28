@@ -180,7 +180,6 @@ class _ReplayScreenState extends State<ReplayScreen> {
                   ),
                   Container(
                     decoration: ApexMetrics.panelDecoration(
-                      color: ApexColors.surfacePanel,
                       cut: ApexMetrics.cutSmall,
                     ),
                     padding: const EdgeInsets.symmetric(
