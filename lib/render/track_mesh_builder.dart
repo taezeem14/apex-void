@@ -71,11 +71,16 @@ abstract final class TrackMeshBuilder {
 
   /// Generates all chunked road ribbons, kerbs, runoff aprons, barriers,
   /// start/finish gantry arch, terrain skirt, and instanced biome scenery.
+  ///
+  /// When [textures] is `null`, falls back cleanly to untextured PBR materials
+  /// (used in GLES-safe mode on Android 9 devices where `Texture2D.fromPixels`
+  /// may trigger driver white-screens or slow startup).
   static TrackMeshBundle build({
     required SplineTrack track,
     required TrackChunkManager chunkManager,
-    required ProceduralPbrTextures textures,
+    required ProceduralPbrTextures? textures,
     required BiomePalette palette,
+    double emissiveScale = 1.0,
   }) {
     final samples = track.samples;
     final n = samples.length;
@@ -96,54 +101,77 @@ abstract final class TrackMeshBuilder {
     }
 
     final isWet = track.config.weather == WeatherType.rain;
-    final roadSet = isWet ? textures.wetAsphalt : textures.asphalt;
-    final roadMaterial =
-        PhysicallyBasedMaterial(
-            baseColorTexture: roadSet.albedo,
-            normalTexture: roadSet.normal,
-            metallicRoughnessTexture: roadSet.orm,
-            occlusionTexture: roadSet.orm,
-          )
-          ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
-          ..metallicFactor = 1.0
-          ..roughnessFactor = 1.0
-          ..normalScale = isWet ? 0.9 : 1.15;
+    final roadSet = textures == null
+        ? null
+        : (isWet ? textures.wetAsphalt : textures.asphalt);
+    final roadMaterial = textures == null || roadSet == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(
+              Color(isWet ? 0xFF1A1E2E : palette.asphaltHex).toRgba(),
+            )
+            ..metallicFactor = isWet ? 0.12 : 0.0
+            ..roughnessFactor = isWet ? 0.34 : 0.88)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: roadSet.albedo,
+              normalTexture: roadSet.normal,
+              metallicRoughnessTexture: roadSet.orm,
+              occlusionTexture: roadSet.orm,
+            )
+            ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
+            ..metallicFactor = 1.0
+            ..roughnessFactor = 1.0
+            ..normalScale = isWet ? 0.9 : 1.15);
 
-    final kerbMaterial =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.concrete.albedo,
-            normalTexture: textures.concrete.normal,
-            metallicRoughnessTexture: textures.concrete.orm,
-            occlusionTexture: textures.concrete.orm,
-          )
-          ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
-          ..vertexColorWeight = 1.0
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.85;
+    final kerbMaterial = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
+            ..vertexColorWeight = 1.0
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.80)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.concrete.albedo,
+              normalTexture: textures.concrete.normal,
+              metallicRoughnessTexture: textures.concrete.orm,
+              occlusionTexture: textures.concrete.orm,
+            )
+            ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
+            ..vertexColorWeight = 1.0
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.85);
 
-    final runoffMaterial =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.concrete.albedo,
-            normalTexture: textures.concrete.normal,
-            metallicRoughnessTexture: textures.concrete.orm,
-            occlusionTexture: textures.concrete.orm,
-          )
-          ..setBaseColor(
-            Color(_tintHex(palette.terrainHex, 0xFF707882, 0.55)).toRgba(),
-          )
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.92;
+    final runoffMaterial = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(
+              Color(_tintHex(palette.terrainHex, 0xFF707882, 0.55)).toRgba(),
+            )
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.92)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.concrete.albedo,
+              normalTexture: textures.concrete.normal,
+              metallicRoughnessTexture: textures.concrete.orm,
+              occlusionTexture: textures.concrete.orm,
+            )
+            ..setBaseColor(
+              Color(_tintHex(palette.terrainHex, 0xFF707882, 0.55)).toRgba(),
+            )
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.92);
 
-    final barrierMaterial =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.concrete.albedo,
-            normalTexture: textures.concrete.normal,
-            metallicRoughnessTexture: textures.concrete.orm,
-            occlusionTexture: textures.concrete.orm,
-          )
-          ..setBaseColor(Color(palette.barrierHex).toRgba())
-          ..metallicFactor = 0.08
-          ..roughnessFactor = 0.80;
+    final barrierMaterial = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(Color(palette.barrierHex).toRgba())
+            ..metallicFactor = 0.08
+            ..roughnessFactor = 0.80)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.concrete.albedo,
+              normalTexture: textures.concrete.normal,
+              metallicRoughnessTexture: textures.concrete.orm,
+              occlusionTexture: textures.concrete.orm,
+            )
+            ..setBaseColor(Color(palette.barrierHex).toRgba())
+            ..metallicFactor = 0.08
+            ..roughnessFactor = 0.80);
 
     final accentColor = Color(palette.accentHex);
     final railMaterial = PhysicallyBasedMaterial()
@@ -151,7 +179,9 @@ abstract final class TrackMeshBuilder {
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.28
       ..emissiveFactor = accentColor.toLinearRgba()
-      ..emissiveStrength = track.config.biome == BiomeType.neonCity ? 2.6 : 1.1;
+      ..emissiveStrength =
+          (track.config.biome == BiomeType.neonCity ? 2.6 : 1.1) *
+          emissiveScale;
 
     final kerbAColor = Color(palette.kerbAHex).toLinearRgba();
     final kerbBColor = Color(palette.kerbBHex).toLinearRgba();
@@ -188,6 +218,7 @@ abstract final class TrackMeshBuilder {
       sample: samples[0],
       palette: palette,
       textures: textures,
+      emissiveScale: emissiveScale,
     );
     root.add(gantryNode);
 
@@ -195,6 +226,7 @@ abstract final class TrackMeshBuilder {
       track: track,
       palette: palette,
       textures: textures,
+      emissiveScale: emissiveScale,
     );
     for (final node in sceneryNodes) {
       root.add(node);
@@ -215,10 +247,17 @@ abstract final class TrackMeshBuilder {
   /// and puddle-rich [ProceduralPbrTextures.wetAsphalt] at runtime.
   static void applyRoadWeather(
     PhysicallyBasedMaterial roadMaterial,
-    ProceduralPbrTextures textures,
+    ProceduralPbrTextures? textures,
     WeatherType weather,
   ) {
     final isWet = weather == WeatherType.rain;
+    if (textures == null) {
+      roadMaterial
+        ..setBaseColor(Color(isWet ? 0xFF1A1E2E : 0xFF282C38).toRgba())
+        ..metallicFactor = isWet ? 0.12 : 0.0
+        ..roughnessFactor = isWet ? 0.34 : 0.88;
+      return;
+    }
     final set = isWet ? textures.wetAsphalt : textures.asphalt;
     roadMaterial
       ..baseColorTexture = set.albedo
@@ -467,21 +506,25 @@ abstract final class TrackMeshBuilder {
     required double minZ,
     required double maxZ,
     required BiomePalette palette,
-    required ProceduralPbrTextures textures,
+    required ProceduralPbrTextures? textures,
   }) {
     final cx = (minX + maxX) * 0.5;
     final cz = (minZ + maxZ) * 0.5;
     final spanX = math.max(900.0, (maxX - minX) + 520.0);
     final spanZ = math.max(900.0, (maxZ - minZ) + 520.0);
-    final terrainMat =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.concrete.albedo,
-            normalTexture: textures.concrete.normal,
-            metallicRoughnessTexture: textures.concrete.orm,
-          )
-          ..setBaseColor(Color(palette.terrainHex).toRgba())
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.96;
+    final terrainMat = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(Color(palette.terrainHex).toRgba())
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.96)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.concrete.albedo,
+              normalTexture: textures.concrete.normal,
+              metallicRoughnessTexture: textures.concrete.orm,
+            )
+            ..setBaseColor(Color(palette.terrainHex).toRgba())
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.96);
 
     return Node(
       name: 'track_terrain_skirt',
@@ -492,7 +535,8 @@ abstract final class TrackMeshBuilder {
   static Node _buildStartGantry({
     required TrackSample sample,
     required BiomePalette palette,
-    required ProceduralPbrTextures textures,
+    required ProceduralPbrTextures? textures,
+    required double emissiveScale,
   }) {
     final gantryRoot = Node(name: 'track_start_gantry')
       ..position = sample.position.clone()
@@ -505,15 +549,19 @@ abstract final class TrackMeshBuilder {
     final spanHalf = sample.halfWidth + sample.runoffWidth + 0.6;
     const pillarHeight = 8.4;
 
-    final metalMat =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.metal.albedo,
-            normalTexture: textures.metal.normal,
-            metallicRoughnessTexture: textures.metal.orm,
-          )
-          ..setBaseColor(const Color(0xFF282E3A).toRgba())
-          ..metallicFactor = 0.78
-          ..roughnessFactor = 0.36;
+    final metalMat = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(const Color(0xFF282E3A).toRgba())
+            ..metallicFactor = 0.65
+            ..roughnessFactor = 0.42)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.metal.albedo,
+              normalTexture: textures.metal.normal,
+              metallicRoughnessTexture: textures.metal.orm,
+            )
+            ..setBaseColor(const Color(0xFF282E3A).toRgba())
+            ..metallicFactor = 0.78
+            ..roughnessFactor = 0.36);
 
     final accentColor = Color(palette.accentHex);
     final glowMat = PhysicallyBasedMaterial()
@@ -521,7 +569,7 @@ abstract final class TrackMeshBuilder {
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.22
       ..emissiveFactor = accentColor.toLinearRgba()
-      ..emissiveStrength = 3.0;
+      ..emissiveStrength = 3.0 * emissiveScale;
 
     final pillarMesh = Mesh(
       CuboidGeometry(vm.Vector3(0.95, pillarHeight, 1.15)),
@@ -614,22 +662,31 @@ abstract final class TrackMeshBuilder {
   static List<Node> _buildBiomeScenery({
     required SplineTrack track,
     required BiomePalette palette,
-    required ProceduralPbrTextures textures,
+    required ProceduralPbrTextures? textures,
+    required double emissiveScale,
   }) {
     final rng = SeededRandom(track.config.seed ^ 0x5A3C9E17);
     return switch (track.config.biome) {
-      BiomeType.coastal => _buildCoastalScenery(track, palette, textures, rng),
+      BiomeType.coastal => _buildCoastalScenery(
+        track,
+        palette,
+        textures,
+        rng,
+        emissiveScale,
+      ),
       BiomeType.mountain => _buildMountainScenery(
         track,
         palette,
         textures,
         rng,
+        emissiveScale,
       ),
       BiomeType.neonCity => _buildNeonCityScenery(
         track,
         palette,
         textures,
         rng,
+        emissiveScale,
       ),
     };
   }
@@ -637,8 +694,9 @@ abstract final class TrackMeshBuilder {
   static List<Node> _buildCoastalScenery(
     SplineTrack track,
     BiomePalette palette,
-    ProceduralPbrTextures textures,
+    ProceduralPbrTextures? textures,
     SeededRandom rng,
+    double emissiveScale,
   ) {
     final trunkMat = PhysicallyBasedMaterial()
       ..setBaseColor(const Color(0xFF6B4F35).toRgba())
@@ -648,29 +706,37 @@ abstract final class TrackMeshBuilder {
       ..setBaseColor(const Color(0xFF2D8A4E).toRgba())
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.74;
-    final rockMat =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.concrete.albedo,
-            normalTexture: textures.concrete.normal,
-            metallicRoughnessTexture: textures.concrete.orm,
-          )
-          ..setBaseColor(const Color(0xFF7D858E).toRgba())
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.92;
-    final poleMat =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.metal.albedo,
-            metallicRoughnessTexture: textures.metal.orm,
-          )
-          ..setBaseColor(const Color(0xFFCBD5E1).toRgba())
-          ..metallicFactor = 0.75
-          ..roughnessFactor = 0.35;
+    final rockMat = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(const Color(0xFF7D858E).toRgba())
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.92)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.concrete.albedo,
+              normalTexture: textures.concrete.normal,
+              metallicRoughnessTexture: textures.concrete.orm,
+            )
+            ..setBaseColor(const Color(0xFF7D858E).toRgba())
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.92);
+    final poleMat = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(const Color(0xFFCBD5E1).toRgba())
+            ..metallicFactor = 0.72
+            ..roughnessFactor = 0.38)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.metal.albedo,
+              metallicRoughnessTexture: textures.metal.orm,
+            )
+            ..setBaseColor(const Color(0xFFCBD5E1).toRgba())
+            ..metallicFactor = 0.75
+            ..roughnessFactor = 0.35);
     final lampMat = PhysicallyBasedMaterial()
       ..setBaseColor(const Color(0xFFFFF4D6).toRgba())
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.2
       ..emissiveFactor = Color(palette.sunHex).toLinearRgba()
-      ..emissiveStrength = 2.6;
+      ..emissiveStrength = 2.6 * emissiveScale;
     final crowdMat = PhysicallyBasedMaterial()
       ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
       ..metallicFactor = 0.0
@@ -867,8 +933,9 @@ abstract final class TrackMeshBuilder {
   static List<Node> _buildMountainScenery(
     SplineTrack track,
     BiomePalette palette,
-    ProceduralPbrTextures textures,
+    ProceduralPbrTextures? textures,
     SeededRandom rng,
+    double emissiveScale,
   ) {
     final trunkMat = PhysicallyBasedMaterial()
       ..setBaseColor(const Color(0xFF4E3629).toRgba())
@@ -878,21 +945,25 @@ abstract final class TrackMeshBuilder {
       ..setBaseColor(const Color(0xFF214E3A).toRgba())
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.84;
-    final boulderMat =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.concrete.albedo,
-            normalTexture: textures.concrete.normal,
-            metallicRoughnessTexture: textures.concrete.orm,
-          )
-          ..setBaseColor(const Color(0xFF6B727E).toRgba())
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.95;
+    final boulderMat = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(const Color(0xFF6B727E).toRgba())
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.95)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.concrete.albedo,
+              normalTexture: textures.concrete.normal,
+              metallicRoughnessTexture: textures.concrete.orm,
+            )
+            ..setBaseColor(const Color(0xFF6B727E).toRgba())
+            ..metallicFactor = 0.0
+            ..roughnessFactor = 0.95);
     final markerMat = PhysicallyBasedMaterial()
       ..setBaseColor(Color(palette.accentHex).toRgba())
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.35
       ..emissiveFactor = Color(palette.accentHex).toLinearRgba()
-      ..emissiveStrength = 1.4;
+      ..emissiveStrength = 1.4 * emissiveScale;
     final snowBarrierMat = PhysicallyBasedMaterial()
       ..setBaseColor(const Color(0xFFCBD5E1).toRgba())
       ..metallicFactor = 0.25
@@ -1056,41 +1127,50 @@ abstract final class TrackMeshBuilder {
   static List<Node> _buildNeonCityScenery(
     SplineTrack track,
     BiomePalette palette,
-    ProceduralPbrTextures textures,
+    ProceduralPbrTextures? textures,
     SeededRandom rng,
+    double emissiveScale,
   ) {
-    final towerMat =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.metal.albedo,
-            normalTexture: textures.metal.normal,
-            metallicRoughnessTexture: textures.metal.orm,
-          )
-          ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
-          ..metallicFactor = 0.62
-          ..roughnessFactor = 0.42;
+    final towerMat = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
+            ..metallicFactor = 0.50
+            ..roughnessFactor = 0.48)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.metal.albedo,
+              normalTexture: textures.metal.normal,
+              metallicRoughnessTexture: textures.metal.orm,
+            )
+            ..setBaseColor(const Color(0xFFFFFFFF).toRgba())
+            ..metallicFactor = 0.62
+            ..roughnessFactor = 0.42);
 
     final neonCyanMat = PhysicallyBasedMaterial()
       ..setBaseColor(Color(palette.accentHex).toRgba())
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.20
       ..emissiveFactor = Color(palette.accentHex).toLinearRgba()
-      ..emissiveStrength = 3.2;
+      ..emissiveStrength = 3.2 * emissiveScale;
 
     final neonPinkMat = PhysicallyBasedMaterial()
       ..setBaseColor(const Color(0xFFFF2E63).toRgba())
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.20
       ..emissiveFactor = const Color(0xFFFF2E63).toLinearRgba()
-      ..emissiveStrength = 3.2;
+      ..emissiveStrength = 3.2 * emissiveScale;
 
-    final poleMat =
-        PhysicallyBasedMaterial(
-            baseColorTexture: textures.metal.albedo,
-            metallicRoughnessTexture: textures.metal.orm,
-          )
-          ..setBaseColor(const Color(0xFF3A4256).toRgba())
-          ..metallicFactor = 0.80
-          ..roughnessFactor = 0.32;
+    final poleMat = textures == null
+        ? (PhysicallyBasedMaterial()
+            ..setBaseColor(const Color(0xFF3A4256).toRgba())
+            ..metallicFactor = 0.72
+            ..roughnessFactor = 0.38)
+        : (PhysicallyBasedMaterial(
+              baseColorTexture: textures.metal.albedo,
+              metallicRoughnessTexture: textures.metal.orm,
+            )
+            ..setBaseColor(const Color(0xFF3A4256).toRgba())
+            ..metallicFactor = 0.80
+            ..roughnessFactor = 0.32);
 
     final crowdMat = PhysicallyBasedMaterial()
       ..setBaseColor(const Color(0xFFFFFFFF).toRgba())

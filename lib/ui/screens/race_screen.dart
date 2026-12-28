@@ -11,19 +11,25 @@ import 'package:apex_void/ui/screens/results_screen.dart';
 import 'package:apex_void/ui/screens/unsupported_device_screen.dart';
 import 'package:apex_void/ui/theme/apex_theme.dart';
 import 'package:apex_void/ui/widgets/apex_button.dart';
+import 'package:apex_void/ui/widgets/arcade_2d_race_view.dart';
 import 'package:apex_void/ui/widgets/speed_hud.dart';
 import 'package:apex_void/ui/widgets/touch_controls.dart';
 import 'package:apex_void/ui/widgets/track_minimap.dart';
 import 'package:apex_void/vehicle/vehicle.dart';
 import 'package:apex_void/world/world.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart' show Scene, SceneView;
 import 'package:vector_math/vector_math.dart' as vm;
 
-/// Full playable APEX//VOID race screen wiring [RaceScene], 7 AI opponents,
-/// [RaceRulesEngine], [TrackSurfaceSampler] wall collisions, [ReplayRecorder],
-/// Photo Mode orbit camera, accessibility scaling, and complete motorsport HUD.
+/// Full playable APEX//VOID race screen supporting three live-switchable modes:
+/// - [RaceRenderMode.autoSafe3d] (GLES-safe default, no LUT/bloom/SSR/fog)
+/// - [RaceRenderMode.full3d] (full PBR textures + LUT + bloom + SSR + god rays)
+/// - [RaceRenderMode.arcade2d] (zero-GPU-risk neon-arcade 2D follow renderer)
+///
+/// All three drive the exact same 120 Hz [VehiclePhysics], [AiField],
+/// [SplineTrack], [TrackSurfaceSampler], [RaceRulesEngine], and [ReplayRecorder].
 class RaceScreen extends StatefulWidget {
   const RaceScreen({
     required this.controller,
@@ -54,11 +60,13 @@ class RaceScreen extends StatefulWidget {
   State<RaceScreen> createState() => _RaceScreenState();
 }
 
-class _RaceScreenState extends State<RaceScreen> {
+class _RaceScreenState extends State<RaceScreen>
+    with SingleTickerProviderStateMixin {
   static const Duration _hudInterval = Duration(milliseconds: 60);
 
   late final TrackGenerationConfig _trackConfig;
-  late final RaceScene _raceScene;
+  late final SplineTrack _track;
+  late final TrackSurfaceSampler _surfaceSampler;
   late final VehicleSpec _playerSpec;
   late final VehiclePhysics _playerCar;
   late final RacerProgress _playerProgress;
@@ -66,7 +74,12 @@ class _RaceScreenState extends State<RaceScreen> {
   late final RaceRulesEngine _rules;
   late final ReplayRecorder _replayRecorder;
 
+  RaceScene? _raceScene;
+  Ticker? _ticker2d;
+  Duration? _lastTickerElapsed;
+
   final FixedTimestep _timestep = FixedTimestep();
+  final FrameMetrics _metrics2d = FrameMetrics();
   final VehicleInput _touchInput = VehicleInput();
   final VehicleInput _stepInput = VehicleInput();
   final VehicleAssists _assists = VehicleAssists();
@@ -82,6 +95,7 @@ class _RaceScreenState extends State<RaceScreen> {
   final vm.Vector3 _spawnPos = vm.Vector3.zero();
 
   final ValueNotifier<int> _hudTick = ValueNotifier<int>(0);
+  final ValueNotifier<int> _frame2dTick = ValueNotifier<int>(0);
   final ValueNotifier<double> _nitroFuel = ValueNotifier<double>(1.0);
   final FocusNode _focusNode = FocusNode(debugLabel: 'RaceScreenKeyboard');
 
@@ -96,9 +110,11 @@ class _RaceScreenState extends State<RaceScreen> {
   bool _pendingShiftDown = false;
   bool _pendingReset = false;
 
-  // Race & Photo Mode state.
+  // Render & session state.
+  late RaceRenderMode _renderMode;
   Timer? _hudTimer;
   Object? _initError;
+  String _loadStage = 'initializing';
   bool _sceneReady = false;
   bool _paused = false;
   bool _photoMode = false;
@@ -115,21 +131,26 @@ class _RaceScreenState extends State<RaceScreen> {
   double _photoDist = 7.5;
   Offset? _lastPhotoDrag;
 
+  String get _renderModeLabel => switch (_renderMode) {
+    RaceRenderMode.autoSafe3d => '3D SAFE',
+    RaceRenderMode.full3d => '3D FULL',
+    RaceRenderMode.arcade2d => '2D',
+  };
+
   @override
   void initState() {
     super.initState();
     final acc = widget.controller.snapshot.accessibility;
     _chaseCamera.reducedMotion = acc.reducedMotion;
+    _renderMode = widget.controller.renderMode;
 
     _trackConfig = TrackGenerationConfig(
       seed: widget.seed,
       biome: widget.biome,
       weather: widget.weather,
     );
-    _raceScene = RaceScene(
-      trackConfig: _trackConfig,
-      initialQuality: widget.controller.qualityPreference,
-    );
+    _track = SplineTrack.generate(_trackConfig);
+    _surfaceSampler = TrackSurfaceSampler(track: _track);
 
     _playerSpec = widget.overrideCarSpec ?? widget.controller.activeCarSpec;
     _playerCar = VehiclePhysics(spec: _playerSpec);
@@ -164,6 +185,24 @@ class _RaceScreenState extends State<RaceScreen> {
       }
     }
 
+    _ticker2d = createTicker((Duration elapsed) {
+      if (_renderMode != RaceRenderMode.arcade2d || !_sceneReady) {
+        _lastTickerElapsed = elapsed;
+        return;
+      }
+      final prev = _lastTickerElapsed;
+      _lastTickerElapsed = elapsed;
+      final dt = prev == null
+          ? 1.0 / 60.0
+          : ((elapsed - prev).inMicroseconds / 1000000.0).clamp(
+              0.0,
+              GameConfig.maxFrameDeltaSeconds,
+            );
+      _handleTick(elapsed, dt);
+      _metrics2d.recordFrame(deltaSeconds: dt, cpuMs: 0.0);
+      _frame2dTick.value++;
+    });
+
     _hudTimer = Timer.periodic(_hudInterval, (_) {
       if (_sceneReady && _initError == null && !_paused && !_photoMode) {
         _nitroFuel.value = _playerCar.state.nitroFuel;
@@ -171,36 +210,106 @@ class _RaceScreenState extends State<RaceScreen> {
       }
     });
 
-    unawaited(_initializeScene());
+    _resetRaceState();
+    if (_renderMode == RaceRenderMode.arcade2d) {
+      _activate2dMode();
+    } else {
+      unawaited(
+        _initialize3dScene(safeMode: _renderMode == RaceRenderMode.autoSafe3d),
+      );
+    }
   }
 
-  Future<void> _initializeScene() async {
+  void _activate2dMode() {
+    _raceScene?.dispose();
+    _raceScene = null;
+    _renderMode = RaceRenderMode.arcade2d;
+    _initError = null;
+    _sceneReady = true;
+    _photoMode = false;
+    _lastTickerElapsed = null;
+    if (!(_ticker2d?.isActive ?? false)) {
+      _ticker2d?.start();
+    }
+    _focusNode.requestFocus();
+  }
+
+  Future<void> _initialize3dScene({required bool safeMode}) async {
+    _ticker2d?.stop();
+    _lastTickerElapsed = null;
+
+    if (mounted) {
+      setState(() {
+        _initError = null;
+        _sceneReady = false;
+        _loadStage = safeMode
+            ? 'INIT GPU (GLES-SAFE 3D)...'
+            : 'INIT GPU (FULL 3D PBR)...';
+      });
+    }
+
+    _raceScene?.dispose();
+    final nextScene = RaceScene(
+      trackConfig: _trackConfig,
+      initialQuality: widget.controller.qualityPreference,
+      safeMode: safeMode,
+    );
+    _raceScene = nextScene;
+
     try {
       await Scene.initializeStaticResources();
       if (!mounted) return;
-      if (!_raceScene.isBuilt) {
-        _raceScene.buildScene(
-          playerSpec: _playerSpec,
-          aiSpecs: _hasActiveAi ? null : const <VehicleSpec>[],
-        );
-      }
-      _resetRaceState();
+      setState(() {
+        _loadStage = safeMode
+            ? 'BUILDING SAFE 3D TRACK...'
+            : 'BUILDING PBR TRACK & LUT...';
+      });
+      // Let Flutter paint the stage label before synchronous scene build.
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted) return;
+      nextScene.buildScene(
+        playerSpec: _playerSpec,
+        aiSpecs: _hasActiveAi ? null : const <VehicleSpec>[],
+      );
       setState(() {
         _initError = null;
         _sceneReady = true;
+        _loadStage = 'ready';
       });
       _focusNode.requestFocus();
     } catch (error) {
       if (!mounted) return;
+      final stage = nextScene.lastBuildStage;
       setState(() {
-        _initError = error;
+        _initError = '[$stage] $error';
         _sceneReady = false;
       });
     }
   }
 
+  void _cycleRenderMode() {
+    final next = switch (_renderMode) {
+      RaceRenderMode.autoSafe3d => RaceRenderMode.arcade2d,
+      RaceRenderMode.arcade2d => RaceRenderMode.full3d,
+      RaceRenderMode.full3d => RaceRenderMode.autoSafe3d,
+    };
+    widget.controller.setRenderMode(next);
+    _renderMode = next;
+    if (next == RaceRenderMode.arcade2d) {
+      setState(_activate2dMode);
+    } else {
+      unawaited(
+        _initialize3dScene(safeMode: next == RaceRenderMode.autoSafe3d),
+      );
+    }
+  }
+
+  void _switchTo2dFromError() {
+    widget.controller.setRenderMode(RaceRenderMode.arcade2d);
+    setState(_activate2dMode);
+  }
+
   void _resetRaceState() {
-    final track = _raceScene.track;
     _timestep.reset();
     _replayRecorder.reset();
     _simTick = 0;
@@ -210,33 +319,33 @@ class _RaceScreenState extends State<RaceScreen> {
     _raceHandled = false;
 
     final playerSlot = _hasActiveAi ? _aiField.playerGridSlot : 0;
-    track.computeGridSlot(
+    _track.computeGridSlot(
       playerSlot,
       _spawnPos,
       lateralSpacing: 3.6,
       rowSpacing: 7.5,
     );
-    final startIdx = track.findClosestSampleIndex(_spawnPos.x, _spawnPos.z);
+    final startIdx = _track.findClosestSampleIndex(_spawnPos.x, _spawnPos.z);
     _spawnPos.y += _playerSpec.cgHeight + 0.05;
-    _playerCar.reset(_spawnPos, track.headingAtIndex(startIdx));
+    _playerCar.reset(_spawnPos, _track.headingAtIndex(startIdx));
     _playerProgress.reset();
     _playerProgress.position = playerSlot + 1;
-    if (track.samples.isNotEmpty) {
-      final s = track.samples[startIdx].arcLength;
+    if (_track.samples.isNotEmpty) {
+      final s = _track.samples[startIdx].arcLength;
       _playerProgress.lastSampleIndex = startIdx;
       _playerProgress.arcLength = s;
       _playerProgress.prevArcLength = s;
     }
 
     if (_hasActiveAi) {
-      _aiField.spawnOnGrid(track);
+      _aiField.spawnOnGrid(_track);
     }
 
     _rules.startRace(
       mode: widget.mode,
       totalLaps: widget.laps,
       skipCountdown: widget.mode == GameMode.freeRoam,
-      track: track,
+      track: _track,
     );
 
     _playerCar.state.computeInterpolated(
@@ -251,9 +360,10 @@ class _RaceScreenState extends State<RaceScreen> {
   void _handleTick(Duration elapsed, double deltaSeconds) {
     if (!_sceneReady || _initError != null) return;
 
+    final scene3d = _raceScene;
     if (_photoMode) {
       _updatePhotoCamera();
-      _raceScene.syncFrame(
+      scene3d?.syncFrame(
         deltaSeconds: 0.0,
         playerState: _playerCar.state,
         playerPos: _playerInterpPos,
@@ -265,7 +375,7 @@ class _RaceScreenState extends State<RaceScreen> {
     }
 
     if (_paused) {
-      _raceScene.syncFrame(
+      scene3d?.syncFrame(
         deltaSeconds: 0.0,
         playerState: _playerCar.state,
         playerPos: _playerInterpPos,
@@ -276,14 +386,12 @@ class _RaceScreenState extends State<RaceScreen> {
       return;
     }
 
-    final track = _raceScene.track;
-    final surface = _raceScene.surfaceSampler;
     final gripScale = weatherGripMultiplier(widget.weather);
 
     if (_pendingReset || _touchInput.resetPressed) {
       _pendingReset = false;
       _touchInput.resetPressed = false;
-      _rules.resetToTrack(_playerCar, _playerProgress, track: track);
+      _rules.resetToTrack(_playerCar, _playerProgress, track: _track);
       _playerCar.state.computeInterpolated(
         1.0,
         _playerInterpPos,
@@ -306,13 +414,13 @@ class _RaceScreenState extends State<RaceScreen> {
         fixedDt,
         _stepInput,
         _assists,
-        surface,
+        _surfaceSampler,
         allowMotion: allowMotion && !falseStartBlocked,
         globalGripScale: gripScale,
       );
       final preVx = _playerCar.state.velocity.x;
       final preVz = _playerCar.state.velocity.z;
-      surface.resolveWallCollision(
+      _surfaceSampler.resolveWallCollision(
         _playerCar.state.position,
         _playerCar.state.velocity,
         _playerSpec.bodyWidth * 0.5,
@@ -340,8 +448,8 @@ class _RaceScreenState extends State<RaceScreen> {
       if (_hasActiveAi) {
         _aiField.stepAll(
           dt: fixedDt,
-          track: track,
-          surface: surface,
+          track: _track,
+          surface: _surfaceSampler,
           playerCar: _playerCar,
           playerProgress: _playerProgress,
           allowMotion: allowMotion,
@@ -349,7 +457,7 @@ class _RaceScreenState extends State<RaceScreen> {
         );
         for (var i = 0; i < AiField.opponentCount; i++) {
           final aiCar = _aiField.cars[i];
-          surface.resolveWallCollision(
+          _surfaceSampler.resolveWallCollision(
             aiCar.state.position,
             aiCar.state.velocity,
             aiCar.spec.bodyWidth * 0.5,
@@ -360,7 +468,7 @@ class _RaceScreenState extends State<RaceScreen> {
 
       _rules.update(
         fixedDt,
-        track,
+        _track,
         _allProgress,
         _allCars,
         playerHoldingThrottle: _stepInput.throttle > 0.35,
@@ -394,7 +502,6 @@ class _RaceScreenState extends State<RaceScreen> {
     );
     _chaseCamera.update(deltaSeconds, _playerCar.state);
 
-    // Update live pure-Dart audio mixer levels.
     var maxSkid = 0.0;
     for (final w in _playerCar.state.wheels) {
       if (w.skidIntensity > maxSkid) maxSkid = w.skidIntensity;
@@ -414,7 +521,7 @@ class _RaceScreenState extends State<RaceScreen> {
       raceFinished: _playerProgress.finished,
     );
 
-    _raceScene.syncFrame(
+    scene3d?.syncFrame(
       deltaSeconds: deltaSeconds,
       playerState: _playerCar.state,
       playerPos: _playerInterpPos,
@@ -446,6 +553,7 @@ class _RaceScreenState extends State<RaceScreen> {
   }
 
   Future<void> _finishRace() async {
+    _ticker2d?.stop();
     final sorted = List<RacerProgress>.from(_allProgress)
       ..sort(
         (RacerProgress a, RacerProgress b) => a.position.compareTo(b.position),
@@ -580,10 +688,12 @@ class _RaceScreenState extends State<RaceScreen> {
   @override
   void dispose() {
     _hudTimer?.cancel();
+    _ticker2d?.dispose();
     _hudTick.dispose();
+    _frame2dTick.dispose();
     _nitroFuel.dispose();
     _focusNode.dispose();
-    _raceScene.dispose();
+    _raceScene?.dispose();
     super.dispose();
   }
 
@@ -592,12 +702,22 @@ class _RaceScreenState extends State<RaceScreen> {
     if (_initError != null) {
       return UnsupportedDeviceScreen(
         error: _initError!,
-        onRetry: _initializeScene,
+        onRetry: () => unawaited(
+          _initialize3dScene(
+            safeMode: _renderMode == RaceRenderMode.autoSafe3d,
+          ),
+        ),
+        onPlay2dFallback: _switchTo2dFromError,
       );
     }
 
     final acc = widget.controller.snapshot.accessibility;
     final colorBlind = acc.colorBlindSafeHud;
+    final activeMetrics = _raceScene?.metrics ?? _metrics2d;
+    final activeQuality = _raceScene?.resolvedQuality ?? ResolvedQuality.medium;
+    final customPaint = Color(
+      widget.controller.activeCustomization.paint.colorHex,
+    );
 
     return MediaQuery(
       data: MediaQuery.of(
@@ -612,7 +732,19 @@ class _RaceScreenState extends State<RaceScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              if (_sceneReady)
+              if (_sceneReady && _renderMode == RaceRenderMode.arcade2d)
+                Arcade2dRaceView(
+                  frameTick: _frame2dTick,
+                  track: _track,
+                  biome: widget.biome,
+                  weather: widget.weather,
+                  playerState: _playerCar.state,
+                  playerSpec: _playerSpec,
+                  playerPaintColor: customPaint,
+                  aiCars: _hasActiveAi ? _aiField.cars : _emptyAiCars,
+                  reducedMotion: acc.reducedMotion,
+                )
+              else if (_sceneReady && _raceScene != null)
                 GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onPanStart: _photoMode
@@ -632,31 +764,42 @@ class _RaceScreenState extends State<RaceScreen> {
                         }
                       : null,
                   child: SceneView(
-                    _raceScene.scene,
-                    camera: _raceScene.camera,
+                    _raceScene!.scene,
+                    camera: _raceScene!.camera,
                     onTick: _handleTick,
-                    loadingBuilder: (_, double p) => _LoadingPanel(progress: p),
+                    loadingBuilder: (_, double p) => _LoadingPanel(
+                      progress: p,
+                      stage: _loadStage,
+                      onSwitch2d: _switchTo2dFromError,
+                    ),
                     errorBuilder: (_, Object e, VoidCallback retry) =>
                         UnsupportedDeviceScreen(
                           error: e,
                           onRetry: () {
                             retry();
-                            unawaited(_initializeScene());
+                            unawaited(_initialize3dScene(safeMode: true));
                           },
+                          onPlay2dFallback: _switchTo2dFromError,
                         ),
                   ),
                 )
               else
-                const _LoadingPanel(progress: 0),
+                _LoadingPanel(
+                  progress: 0,
+                  stage: _loadStage,
+                  onSwitch2d: _switchTo2dFromError,
+                ),
               if (_sceneReady && !_photoMode) ...<Widget>[
                 SpeedHud(
                   hudTick: _hudTick,
                   vehicleState: _playerCar.state,
                   vehicleName: _playerSpec.name,
                   cameraMode: _chaseCamera.mode,
-                  metrics: _raceScene.metrics,
-                  resolvedQuality: _raceScene.resolvedQuality,
+                  metrics: activeMetrics,
+                  resolvedQuality: activeQuality,
                   statsVisible: _statsVisible,
+                  renderModeLabel: _renderModeLabel,
+                  onCycleRenderMode: _cycleRenderMode,
                   redlineRpm: _playerSpec.redlineRpm,
                   maxRpm: _playerSpec.maxRpm,
                   onCycleCamera: () => setState(_chaseCamera.cycleMode),
@@ -665,7 +808,7 @@ class _RaceScreenState extends State<RaceScreen> {
                   onToggleStats: () =>
                       setState(() => _statsVisible = !_statsVisible),
                 ),
-                // Top-center race status strip (Position, Lap, Timer, Alerts).
+                // Top-center race telemetry strip (*SuperTuxKart* hero badge).
                 SafeArea(
                   child: Align(
                     alignment: Alignment.topCenter,
@@ -695,17 +838,17 @@ class _RaceScreenState extends State<RaceScreen> {
                     ),
                   ),
                 ),
-                // Minimap on bottom-left above steering pad.
+                // Minimap on top-left under badge.
                 SafeArea(
                   child: Align(
                     alignment: Alignment.topLeft,
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 14, top: 88),
+                      padding: const EdgeInsets.only(left: 14, top: 68),
                       child: ValueListenableBuilder<int>(
                         valueListenable: _hudTick,
                         builder: (BuildContext context, int _, _) =>
                             TrackMinimap(
-                              track: _raceScene.track,
+                              track: _track,
                               playerState: _playerCar.state,
                               aiStates: _hasActiveAi
                                   ? <VehicleState>[
@@ -713,29 +856,42 @@ class _RaceScreenState extends State<RaceScreen> {
                                     ]
                                   : const <VehicleState>[],
                               colorBlindSafe: colorBlind,
-                              size: 98,
+                              size: 92,
                             ),
                       ),
                     ),
                   ),
                 ),
-                // Countdown overlay.
+                // Punchy *Trigger Rally*-style countdown.
                 ValueListenableBuilder<int>(
                   valueListenable: _hudTick,
                   builder: (BuildContext context, int _, _) {
                     if (!_rules.isCountdown) return const SizedBox.shrink();
                     final num = _rules.countdownDisplayNumber;
+                    final color = num > 0
+                        ? ApexColors.textPrimary
+                        : (colorBlind ? ApexColors.cyan : ApexColors.acid);
                     return IgnorePointer(
                       child: Center(
-                        child: Text(
-                          num > 0 ? '$num' : 'GO!',
-                          style: ApexTextStyles.monoHero.copyWith(
-                            fontSize: 92,
-                            color: num > 0
-                                ? ApexColors.textPrimary
-                                : (colorBlind
-                                      ? const Color(0xFF00E5FF)
-                                      : ApexColors.primary),
+                        child: ApexSlant(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 34,
+                              vertical: 12,
+                            ),
+                            decoration: ApexMetrics.panelDecoration(
+                              color: ApexColors.voidBg.withValues(alpha: 0.72),
+                              borderColor: color,
+                              borderWidth: 2,
+                              glowColor: color,
+                            ),
+                            child: Text(
+                              num > 0 ? '$num' : 'GO!',
+                              style: ApexTextStyles.monoHero.copyWith(
+                                fontSize: 78,
+                                color: color,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -774,7 +930,7 @@ class _RaceScreenState extends State<RaceScreen> {
                           const SizedBox(width: 8),
                           ApexButton(
                             label: 'EXIT PHOTO',
-                            variant: ApexButtonVariant.primary,
+                            variant: ApexButtonVariant.cyan,
                             compact: true,
                             onPressed: () => setState(() {
                               _photoMode = false;
@@ -789,6 +945,7 @@ class _RaceScreenState extends State<RaceScreen> {
                 ),
               if (_sceneReady && _paused && !_photoMode)
                 _RacePauseModal(
+                  renderMode: _renderMode,
                   quality: widget.controller.qualityPreference,
                   assists: _assists,
                   onResume: _togglePause,
@@ -800,9 +957,23 @@ class _RaceScreenState extends State<RaceScreen> {
                     _resetRaceState();
                     setState(() => _paused = false);
                   },
+                  onRenderModeChanged: (RaceRenderMode m) {
+                    widget.controller.setRenderMode(m);
+                    _renderMode = m;
+                    _paused = false;
+                    if (m == RaceRenderMode.arcade2d) {
+                      setState(_activate2dMode);
+                    } else {
+                      unawaited(
+                        _initialize3dScene(
+                          safeMode: m == RaceRenderMode.autoSafe3d,
+                        ),
+                      );
+                    }
+                  },
                   onQualityChanged: (QualityPreference q) {
                     widget.controller.setQualityPreference(q);
-                    setState(() => _raceScene.applyQuality(q));
+                    setState(() => _raceScene?.applyQuality(q));
                   },
                   onAssistToggle: (VoidCallback fn) => setState(fn),
                   onExit: () => Navigator.of(context).pop(),
@@ -844,60 +1015,90 @@ class _RaceTelemetryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final warnColor = colorBlindSafe
-        ? const Color(0xFFFFB74D)
-        : ApexColors.accent;
+    final warnColor = colorBlindSafe ? ApexColors.amber : ApexColors.accent;
+    final posColor = position == 1
+        ? ApexColors.acid
+        : position <= 3
+        ? ApexColors.cyan
+        : ApexColors.textPrimary;
+
     return IgnorePointer(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Container(
-            decoration: ApexMetrics.panelDecoration(
-              cut: ApexMetrics.cutSmall,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (totalRacers > 1) ...<Widget>[
-                  _Cell('POS', '$position/$totalRacers'),
-                  const SizedBox(width: 14),
+          ApexSlant(
+            angle: -0.10,
+            child: Container(
+              decoration: ApexMetrics.panelDecoration(
+                color: ApexColors.voidBg.withValues(alpha: 0.84),
+                borderColor: ApexColors.borderBright,
+                cut: ApexMetrics.cutSmall,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (totalRacers > 1) ...<Widget>[
+                    Text(
+                      'P$position',
+                      style: ApexTextStyles.monoHero.copyWith(
+                        fontSize: 22,
+                        color: posColor,
+                      ),
+                    ),
+                    Text(
+                      '/$totalRacers',
+                      style: ApexTextStyles.monoLabel.copyWith(fontSize: 10),
+                    ),
+                    const SizedBox(width: 14),
+                  ],
+                  if (mode != GameMode.freeRoam) ...<Widget>[
+                    _Cell('LAP', '${lap.clamp(1, totalLaps)}/$totalLaps'),
+                    const SizedBox(width: 14),
+                  ],
+                  _Cell('TIME', elapsedText),
+                  if (mode == GameMode.driftChallenge) ...<Widget>[
+                    const SizedBox(width: 14),
+                    _Cell('DRIFT', '$driftScore', valueColor: ApexColors.acid),
+                  ],
+                  if (eliminationSec != null) ...<Widget>[
+                    const SizedBox(width: 14),
+                    _Cell(
+                      'KO',
+                      '${eliminationSec!.ceil()}s',
+                      valueColor: eliminationSec! < 8
+                          ? warnColor
+                          : ApexColors.amber,
+                    ),
+                  ],
                 ],
-                if (mode != GameMode.freeRoam) ...<Widget>[
-                  _Cell('LAP', '${lap.clamp(1, totalLaps)}/$totalLaps'),
-                  const SizedBox(width: 14),
-                ],
-                _Cell('TIME', elapsedText),
-                if (mode == GameMode.driftChallenge) ...<Widget>[
-                  const SizedBox(width: 14),
-                  _Cell('DRIFT', '$driftScore'),
-                ],
-                if (eliminationSec != null) ...<Widget>[
-                  const SizedBox(width: 14),
-                  _Cell(
-                    'KO',
-                    '${eliminationSec!.ceil()}s',
-                    valueColor: eliminationSec! < 8 ? warnColor : null,
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
           if (wrongWay || falseStart) ...<Widget>[
             const SizedBox(height: 6),
-            Container(
-              decoration: ApexMetrics.panelDecoration(
-                color: ApexColors.accentDim,
-                borderColor: warnColor,
-                cut: ApexMetrics.cutSmall,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Text(
-                wrongWay ? 'WRONG WAY' : 'FALSE START PENALTY',
-                style: ApexTextStyles.monoLabel.copyWith(
+            ApexSlant(
+              child: CustomPaint(
+                painter: HazardStripePainter(
                   color: warnColor,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 2.0,
+                  background: ApexColors.accentDim,
+                  opacity: 0.30,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: warnColor, width: 1.5),
+                  ),
+                  child: Text(
+                    wrongWay ? 'WRONG WAY' : 'FALSE START PENALTY',
+                    style: ApexTextStyles.cardTitle.copyWith(
+                      fontSize: 13,
+                      color: warnColor,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -920,11 +1121,11 @@ class _Cell extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Text(label, style: ApexTextStyles.monoLabel.copyWith(fontSize: 8)),
+        Text(label, style: ApexTextStyles.monoLabel.copyWith(fontSize: 7.5)),
         Text(
           value,
           style: ApexTextStyles.monoValue.copyWith(
-            fontSize: 13,
+            fontSize: 12.5,
             color: valueColor ?? ApexColors.textPrimary,
           ),
         ),
@@ -935,21 +1136,25 @@ class _Cell extends StatelessWidget {
 
 class _RacePauseModal extends StatelessWidget {
   const _RacePauseModal({
+    required this.renderMode,
     required this.quality,
     required this.assists,
     required this.onResume,
     required this.onPhotoMode,
     required this.onRestart,
+    required this.onRenderModeChanged,
     required this.onQualityChanged,
     required this.onAssistToggle,
     required this.onExit,
   });
 
+  final RaceRenderMode renderMode;
   final QualityPreference quality;
   final VehicleAssists assists;
   final VoidCallback onResume;
   final VoidCallback onPhotoMode;
   final VoidCallback onRestart;
+  final ValueChanged<RaceRenderMode> onRenderModeChanged;
   final ValueChanged<QualityPreference> onQualityChanged;
   final ValueChanged<VoidCallback> onAssistToggle;
   final VoidCallback onExit;
@@ -957,125 +1162,156 @@ class _RacePauseModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: ApexColors.voidBg.withValues(alpha: 0.78),
+      color: ApexColors.voidBg.withValues(alpha: 0.82),
       child: Center(
         child: Container(
-          width: 520,
+          width: 540,
           decoration: ApexMetrics.panelDecoration(
             color: ApexColors.surface,
-            borderColor: ApexColors.borderBright,
+            borderColor: ApexColors.cyan,
             cut: ApexMetrics.cutLarge,
+            glowColor: ApexColors.cyan,
+            glowAlpha: 0.18,
           ),
           padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const Text('PAUSED', style: ApexTextStyles.displayTitle),
-              const SizedBox(height: 14),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: ApexButton(
-                      label: 'RESUME',
-                      icon: Icons.play_arrow_sharp,
-                      variant: ApexButtonVariant.primary,
-                      onPressed: onResume,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const Text('PAUSED', style: ApexTextStyles.displayTitle),
+                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: ApexButton(
+                        label: 'RESUME',
+                        icon: Icons.play_arrow_sharp,
+                        variant: ApexButtonVariant.acid,
+                        onPressed: onResume,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ApexButton(
-                      label: 'PHOTO MODE',
-                      icon: Icons.camera_alt_sharp,
-                      onPressed: onPhotoMode,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ApexButton(
+                        label: 'PHOTO',
+                        icon: Icons.camera_alt_sharp,
+                        onPressed: onPhotoMode,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ApexButton(
-                      label: 'RESTART',
-                      icon: Icons.refresh_sharp,
-                      onPressed: onRestart,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ApexButton(
+                        label: 'RESTART',
+                        icon: Icons.refresh_sharp,
+                        onPressed: onRestart,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text('QUALITY', style: ApexTextStyles.sectionTag),
-              const SizedBox(height: 6),
-              ApexSegmentStrip<QualityPreference>(
-                caption: 'Tier',
-                options: const <ApexSegmentOption<QualityPreference>>[
-                  ApexSegmentOption(
-                    value: QualityPreference.auto,
-                    label: 'AUTO',
-                  ),
-                  ApexSegmentOption(value: QualityPreference.low, label: 'LOW'),
-                  ApexSegmentOption(
-                    value: QualityPreference.medium,
-                    label: 'MED',
-                  ),
-                  ApexSegmentOption(
-                    value: QualityPreference.high,
-                    label: 'HIGH',
-                  ),
-                ],
-                selected: quality,
-                onSelected: onQualityChanged,
-              ),
-              const SizedBox(height: 12),
-              const Text('ASSISTS', style: ApexTextStyles.sectionTag),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  ApexButton(
-                    label: 'ABS',
-                    active: assists.abs,
-                    compact: true,
-                    onPressed: () =>
-                        onAssistToggle(() => assists.abs = !assists.abs),
-                  ),
-                  ApexButton(
-                    label: 'TC',
-                    active: assists.tractionControl,
-                    compact: true,
-                    onPressed: () => onAssistToggle(
-                      () => assists.tractionControl = !assists.tractionControl,
-                    ),
-                  ),
-                  ApexButton(
-                    label: 'STEER HELP',
-                    active: assists.steeringHelp,
-                    compact: true,
-                    onPressed: () => onAssistToggle(
-                      () => assists.steeringHelp = !assists.steeringHelp,
-                    ),
-                  ),
-                  ApexButton(
-                    label: 'AUTO GEARS',
-                    active: assists.autoGearbox,
-                    compact: true,
-                    onPressed: () => onAssistToggle(
-                      () => assists.autoGearbox = !assists.autoGearbox,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerRight,
-                child: ApexButton(
-                  label: 'EXIT TO MENU',
-                  icon: Icons.exit_to_app_sharp,
-                  variant: ApexButtonVariant.ghost,
-                  compact: true,
-                  onPressed: onExit,
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                const Text('RENDERER', style: ApexTextStyles.sectionTag),
+                const SizedBox(height: 6),
+                ApexSegmentStrip<RaceRenderMode>(
+                  caption: 'Mode',
+                  activeColor: ApexColors.acid,
+                  options: const <ApexSegmentOption<RaceRenderMode>>[
+                    ApexSegmentOption(
+                      value: RaceRenderMode.autoSafe3d,
+                      label: '3D SAFE',
+                    ),
+                    ApexSegmentOption(
+                      value: RaceRenderMode.full3d,
+                      label: '3D FULL',
+                    ),
+                    ApexSegmentOption(
+                      value: RaceRenderMode.arcade2d,
+                      label: '2D ARCADE',
+                    ),
+                  ],
+                  selected: renderMode,
+                  onSelected: onRenderModeChanged,
+                ),
+                const SizedBox(height: 12),
+                const Text('QUALITY', style: ApexTextStyles.sectionTag),
+                const SizedBox(height: 6),
+                ApexSegmentStrip<QualityPreference>(
+                  caption: 'Tier',
+                  options: const <ApexSegmentOption<QualityPreference>>[
+                    ApexSegmentOption(
+                      value: QualityPreference.auto,
+                      label: 'AUTO',
+                    ),
+                    ApexSegmentOption(
+                      value: QualityPreference.low,
+                      label: 'LOW',
+                    ),
+                    ApexSegmentOption(
+                      value: QualityPreference.medium,
+                      label: 'MED',
+                    ),
+                    ApexSegmentOption(
+                      value: QualityPreference.high,
+                      label: 'HIGH',
+                    ),
+                  ],
+                  selected: quality,
+                  onSelected: onQualityChanged,
+                ),
+                const SizedBox(height: 12),
+                const Text('ASSISTS', style: ApexTextStyles.sectionTag),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    ApexButton(
+                      label: 'ABS',
+                      active: assists.abs,
+                      compact: true,
+                      onPressed: () =>
+                          onAssistToggle(() => assists.abs = !assists.abs),
+                    ),
+                    ApexButton(
+                      label: 'TC',
+                      active: assists.tractionControl,
+                      compact: true,
+                      onPressed: () => onAssistToggle(
+                        () =>
+                            assists.tractionControl = !assists.tractionControl,
+                      ),
+                    ),
+                    ApexButton(
+                      label: 'STEER HELP',
+                      active: assists.steeringHelp,
+                      compact: true,
+                      onPressed: () => onAssistToggle(
+                        () => assists.steeringHelp = !assists.steeringHelp,
+                      ),
+                    ),
+                    ApexButton(
+                      label: 'AUTO GEARS',
+                      active: assists.autoGearbox,
+                      compact: true,
+                      onPressed: () => onAssistToggle(
+                        () => assists.autoGearbox = !assists.autoGearbox,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ApexButton(
+                    label: 'EXIT TO MENU',
+                    icon: Icons.exit_to_app_sharp,
+                    variant: ApexButtonVariant.ghost,
+                    compact: true,
+                    onPressed: onExit,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1084,9 +1320,15 @@ class _RacePauseModal extends StatelessWidget {
 }
 
 class _LoadingPanel extends StatelessWidget {
-  const _LoadingPanel({required this.progress});
+  const _LoadingPanel({
+    required this.progress,
+    required this.stage,
+    required this.onSwitch2d,
+  });
 
   final double progress;
+  final String stage;
+  final VoidCallback onSwitch2d;
 
   @override
   Widget build(BuildContext context) {
@@ -1095,28 +1337,37 @@ class _LoadingPanel extends StatelessWidget {
       color: ApexColors.voidBg,
       child: Center(
         child: Container(
-          width: 300,
-          decoration: ApexMetrics.panelDecoration(color: ApexColors.surface),
+          width: 340,
+          decoration: ApexMetrics.panelDecoration(
+            color: ApexColors.surface,
+            borderColor: ApexColors.cyan,
+          ),
           padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               const Text(GameConfig.appName, style: ApexTextStyles.wordmark),
               const SizedBox(height: 8),
               Text(
-                pct > 0
-                    ? 'BUILDING CIRCUIT // $pct%'
-                    : 'INITIALIZING PBR PIPELINE...',
-                style: ApexTextStyles.monoLabel,
+                pct > 0 ? '$stage // $pct%' : stage,
+                style: ApexTextStyles.monoLabel.copyWith(
+                  color: ApexColors.cyan,
+                ),
               ),
               const SizedBox(height: 10),
               LinearProgressIndicator(
                 value: pct > 0 ? pct / 100.0 : null,
-                minHeight: 3,
-                color: ApexColors.primary,
+                minHeight: 4,
+                color: ApexColors.acid,
                 backgroundColor: ApexColors.voidBg,
-                borderRadius: ApexMetrics.sharpRadius,
+              ),
+              const SizedBox(height: 12),
+              ApexButton(
+                label: 'SKIP 3D → PLAY 2D ARCADE',
+                variant: ApexButtonVariant.secondary,
+                compact: true,
+                onPressed: onSwitch2d,
               ),
             ],
           ),
