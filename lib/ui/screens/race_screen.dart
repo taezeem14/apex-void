@@ -199,7 +199,14 @@ class _RaceScreenState extends State<RaceScreen>
               GameConfig.maxFrameDeltaSeconds,
             );
       _handleTick(elapsed, dt);
-      _metrics2d.recordFrame(deltaSeconds: dt, cpuMs: 0.0);
+      _metrics2d.recordFrame(
+        deltaSeconds: dt,
+        cpuMs: 0.0,
+        draws: 0,
+        instances: 0,
+        vertices: 0,
+        batches: 0,
+      );
       _frame2dTick.value++;
     });
 
@@ -1365,7 +1372,6 @@ class _LoadingPanel extends StatelessWidget {
               const SizedBox(height: 12),
               ApexButton(
                 label: 'SKIP 3D → PLAY 2D ARCADE',
-                variant: ApexButtonVariant.secondary,
                 compact: true,
                 onPressed: onSwitch2d,
               ),

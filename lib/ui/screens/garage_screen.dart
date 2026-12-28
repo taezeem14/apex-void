@@ -199,7 +199,6 @@ class _GarageScreenState extends State<GarageScreen> {
                           Expanded(
                             child: Container(
                               decoration: ApexMetrics.panelDecoration(
-                                color: ApexColors.surfacePanel,
                                 borderColor: ApexColors.borderBright,
                               ),
                               padding: const EdgeInsets.all(12),
@@ -311,9 +310,7 @@ class _GarageScreenState extends State<GarageScreen> {
                           // Right: Paint, Wheels, Upgrades.
                           Expanded(
                             child: Container(
-                              decoration: ApexMetrics.panelDecoration(
-                                color: ApexColors.surfacePanel,
-                              ),
+                              decoration: ApexMetrics.panelDecoration(),
                               padding: const EdgeInsets.all(12),
                               child: SingleChildScrollView(
                                 child: Column(

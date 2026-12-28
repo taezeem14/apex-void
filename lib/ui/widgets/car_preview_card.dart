@@ -275,9 +275,9 @@ class _CarShowroomPainter extends CustomPainter {
     canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF0B0A10));
     final rimColor = switch (wheelStyle) {
       WheelStyle.stockSpoke => const Color(0xFFCBD5E1),
-      WheelStyle.carbonFive => const Color(0xFF64748B),
-      WheelStyle.aeroTurbo => ApexColors.cyan,
-      WheelStyle.goldMesh => ApexColors.amber,
+      WheelStyle.aeroDish => ApexColors.cyan,
+      WheelStyle.meshSplit => ApexColors.amber,
+      WheelStyle.deepConcave => const Color(0xFF94A3B8),
       WheelStyle.voidForged => ApexColors.primary,
     };
     canvas.drawCircle(
@@ -290,9 +290,9 @@ class _CarShowroomPainter extends CustomPainter {
     );
     final spokes = switch (wheelStyle) {
       WheelStyle.stockSpoke => 6,
-      WheelStyle.carbonFive => 5,
-      WheelStyle.aeroTurbo => 8,
-      WheelStyle.goldMesh => 10,
+      WheelStyle.aeroDish => 12,
+      WheelStyle.meshSplit => 10,
+      WheelStyle.deepConcave => 5,
       WheelStyle.voidForged => 4,
     };
     final spokePaint = Paint()

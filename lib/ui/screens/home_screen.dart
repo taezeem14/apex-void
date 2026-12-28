@@ -450,9 +450,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   const SizedBox(height: 8),
                                   Expanded(
                                     child: Container(
-                                      decoration: ApexMetrics.panelDecoration(
-                                        color: ApexColors.surfacePanel,
-                                      ),
+                                      decoration: ApexMetrics.panelDecoration(),
                                       padding: const EdgeInsets.all(10),
                                       child: SingleChildScrollView(
                                         child: Column(
