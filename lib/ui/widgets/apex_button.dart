@@ -2,9 +2,9 @@ import 'package:apex_void/ui/theme/apex_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Visual variant for [ApexButton].
-enum ApexButtonVariant { primary, secondary, danger, ghost }
+enum ApexButtonVariant { primary, acid, cyan, secondary, danger, ghost }
 
-/// Sharp chamfered motorsport telemetry button with 160ms transitions.
+/// Sharp chamfered motorsport telemetry button with 140ms hover/press glow.
 class ApexButton extends StatefulWidget {
   const ApexButton({
     required this.label,
@@ -40,48 +40,70 @@ class _ApexButtonState extends State<ApexButton> {
     final Color bgColor;
     final Color borderColor;
     final Color fgColor;
+    Color? glowColor;
 
     switch (widget.variant) {
+      case ApexButtonVariant.acid:
+        bgColor = _pressed
+            ? const Color(0xFFB5DA26)
+            : _hovered
+            ? const Color(0xFFE7FF75)
+            : ApexColors.acid;
+        borderColor = bgColor;
+        fgColor = ApexColors.voidBg;
+        glowColor = ApexColors.acid;
+      case ApexButtonVariant.cyan:
+        bgColor = _pressed
+            ? const Color(0xFF00B8D4)
+            : _hovered
+            ? const Color(0xFF56F0FF)
+            : ApexColors.cyan;
+        borderColor = bgColor;
+        fgColor = ApexColors.voidBg;
+        glowColor = ApexColors.cyan;
       case ApexButtonVariant.primary:
         bgColor = _pressed
-            ? const Color(0xFF7F4FE0)
+            ? const Color(0xFF7D49E0)
             : _hovered
-            ? const Color(0xFFB187FF)
+            ? const Color(0xFFBC92FF)
             : ApexColors.primary;
         borderColor = bgColor;
         fgColor = ApexColors.voidBg;
+        glowColor = ApexColors.primary;
       case ApexButtonVariant.danger:
         bgColor = _pressed
-            ? ApexColors.accent.withValues(alpha: 0.30)
+            ? ApexColors.accent.withValues(alpha: 0.34)
             : widget.active || _hovered
-            ? ApexColors.accent.withValues(alpha: 0.18)
+            ? ApexColors.accent.withValues(alpha: 0.22)
             : ApexColors.accentDim;
         borderColor = ApexColors.accent;
         fgColor = ApexColors.accent;
+        glowColor = widget.active ? ApexColors.accent : null;
       case ApexButtonVariant.ghost:
         bgColor = _pressed
-            ? ApexColors.primary.withValues(alpha: 0.18)
+            ? ApexColors.cyan.withValues(alpha: 0.16)
             : widget.active
-            ? ApexColors.primaryDim
+            ? ApexColors.cyanDim
             : _hovered
             ? ApexColors.surfaceElevated.withValues(alpha: 0.85)
             : Colors.transparent;
-        borderColor = widget.active ? ApexColors.primary : Colors.transparent;
-        fgColor = widget.active ? ApexColors.textPrimary : ApexColors.textMuted;
+        borderColor = widget.active ? ApexColors.cyan : Colors.transparent;
+        fgColor = widget.active ? ApexColors.cyan : ApexColors.textMuted;
       case ApexButtonVariant.secondary:
         bgColor = _pressed
             ? ApexColors.primaryDim
             : widget.active
-            ? ApexColors.primaryDim
+            ? ApexColors.cyanDim
             : _hovered
             ? ApexColors.surfaceElevated
             : ApexColors.surfacePanel;
         borderColor = widget.active
-            ? ApexColors.primary
+            ? ApexColors.cyan
             : _hovered
             ? ApexColors.borderBright
             : ApexColors.border;
-        fgColor = ApexColors.textPrimary;
+        fgColor = widget.active ? ApexColors.cyan : ApexColors.textPrimary;
+        glowColor = widget.active ? ApexColors.cyan : null;
     }
 
     final shape = ApexMetrics.chamferBorder(
@@ -89,6 +111,7 @@ class _ApexButtonState extends State<ApexButton> {
       borderColor: enabled
           ? borderColor
           : ApexColors.border.withValues(alpha: 0.4),
+      borderWidth: widget.active ? 1.4 : 1.0,
     );
 
     final padding = widget.compact
@@ -117,12 +140,26 @@ class _ApexButtonState extends State<ApexButton> {
             highlightColor: Colors.transparent,
             customBorder: shape,
             child: AnimatedContainer(
-              duration: ApexMetrics.standard,
+              duration: ApexMetrics.fast,
               curve: Curves.easeOutCubic,
-              decoration: ShapeDecoration(color: bgColor, shape: shape),
+              decoration: ShapeDecoration(
+                color: bgColor,
+                shape: shape,
+                shadows: enabled && glowColor != null
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: glowColor.withValues(
+                            alpha: _pressed ? 0.40 : 0.22,
+                          ),
+                          blurRadius: _pressed ? 16 : 10,
+                        ),
+                      ]
+                    : null,
+              ),
               padding: padding,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   if (widget.icon != null) ...<Widget>[
                     Icon(
@@ -136,7 +173,7 @@ class _ApexButtonState extends State<ApexButton> {
                     widget.label.toUpperCase(),
                     style: ApexTextStyles.buttonLabel.copyWith(
                       color: fgColor,
-                      fontSize: widget.compact ? 10 : 11,
+                      fontSize: widget.compact ? 10 : 12,
                     ),
                   ),
                 ],
@@ -157,13 +194,14 @@ class ApexSegmentOption<T> {
   final String label;
 }
 
-/// Sharp-edged segmented selector strip for quality tiers and HUD toggles.
+/// Sharp-edged segmented selector strip for quality tiers, biomes, and toggles.
 class ApexSegmentStrip<T> extends StatelessWidget {
   const ApexSegmentStrip({
     required this.options,
     required this.selected,
     required this.onSelected,
     this.caption,
+    this.activeColor = ApexColors.cyan,
     super.key,
   });
 
@@ -171,10 +209,13 @@ class ApexSegmentStrip<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T> onSelected;
   final String? caption;
+  final Color activeColor;
 
   @override
   Widget build(BuildContext context) {
-    final outerShape = ApexMetrics.chamferBorder();
+    final outerShape = ApexMetrics.chamferBorder(
+      borderColor: ApexColors.borderBright,
+    );
 
     return DecoratedBox(
       decoration: ShapeDecoration(
@@ -188,10 +229,7 @@ class ApexSegmentStrip<T> extends StatelessWidget {
           children: <Widget>[
             if (caption != null)
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                 decoration: const BoxDecoration(
                   color: ApexColors.surfaceElevated,
                   border: Border(right: BorderSide(color: ApexColors.border)),
@@ -199,8 +237,8 @@ class ApexSegmentStrip<T> extends StatelessWidget {
                 child: Text(
                   caption!.toUpperCase(),
                   style: ApexTextStyles.monoLabel.copyWith(
-                    fontSize: 9,
-                    letterSpacing: 1.6,
+                    fontSize: 8.5,
+                    letterSpacing: 1.3,
                     color: ApexColors.textMuted,
                   ),
                 ),
@@ -212,10 +250,13 @@ class ApexSegmentStrip<T> extends StatelessWidget {
                   height: 22,
                   child: ColoredBox(color: ApexColors.border),
                 ),
-              _SegmentCell(
-                label: options[i].label,
-                selected: options[i].value == selected,
-                onTap: () => onSelected(options[i].value),
+              Expanded(
+                child: _SegmentCell(
+                  label: options[i].label,
+                  selected: options[i].value == selected,
+                  activeColor: activeColor,
+                  onTap: () => onSelected(options[i].value),
+                ),
               ),
             ],
           ],
@@ -229,11 +270,13 @@ class _SegmentCell extends StatelessWidget {
   const _SegmentCell({
     required this.label,
     required this.selected,
+    required this.activeColor,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final Color activeColor;
   final VoidCallback onTap;
 
   @override
@@ -242,18 +285,20 @@ class _SegmentCell extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: ApexMetrics.standard,
+        duration: ApexMetrics.fast,
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-        color: selected ? ApexColors.primary : Colors.transparent,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+        color: selected ? activeColor : Colors.transparent,
         child: Text(
           label.toUpperCase(),
           style: ApexTextStyles.monoLabel.copyWith(
-            fontSize: 10,
+            fontSize: 9,
             fontWeight: FontWeight.w700,
-            letterSpacing: 1.4,
+            letterSpacing: 0.9,
             color: selected ? ApexColors.voidBg : ApexColors.textMuted,
           ),
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );

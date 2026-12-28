@@ -23,13 +23,15 @@ class RaceScene {
     required this.trackConfig,
     QualityPreference initialQuality = QualityPreference.auto,
     bool preferLowQuality = false,
+    bool safeMode = true,
     int chunkCount = 12,
     this.experimentalPlanarReflection = false,
-  }) : _preferLowQuality = preferLowQuality,
+  }) : _preferLowQuality = preferLowQuality || safeMode,
+       _safeMode = safeMode,
        _qualityPreference = initialQuality,
        _resolvedQuality = resolveQualityTier(
          initialQuality,
-         preferLow: preferLowQuality,
+         preferLow: preferLowQuality || safeMode,
        ),
        _chunkCount = chunkCount,
        _weather = trackConfig.weather,
@@ -38,6 +40,7 @@ class RaceScene {
          position: vm.Vector3(0.0, 2.8, 7.5),
          target: vm.Vector3(0.0, 0.9, -4.0),
          fovRadiansY: 60.0 * (math.pi / 180.0),
+         fovNear: 0.25,
          fovFar: 680.0,
        ),
        metrics = FrameMetrics();
@@ -67,6 +70,7 @@ class RaceScene {
   final bool experimentalPlanarReflection;
 
   final bool _preferLowQuality;
+  final bool _safeMode;
   final int _chunkCount;
   QualityPreference _qualityPreference;
   ResolvedQuality _resolvedQuality;
@@ -74,11 +78,12 @@ class RaceScene {
 
   bool _built = false;
   bool _disposed = false;
+  String _lastBuildStage = 'idle';
 
   late final SplineTrack _track;
   late final TrackSurfaceSampler _surfaceSampler;
   late final TrackChunkManager _chunkManager;
-  late final ProceduralPbrTextures _textures;
+  ProceduralPbrTextures? _textures;
   late final TrackMeshBundle _trackMesh;
   double _minElevation = 0.0;
   final ColorLutCache _lutCache = ColorLutCache();
@@ -144,6 +149,13 @@ class RaceScene {
   /// fit the Android GLES budget; see [experimentalPlanarReflection].
   bool get planarReflectionActive => false;
 
+  /// Whether the GLES-safe rendering profile is active (skips 3D LUT, bloom,
+  /// SSR, god rays, fog, and procedural pixel uploads).
+  bool get safeMode => _safeMode;
+
+  /// Human-readable label of the most recent scene build stage for diagnostics.
+  String get lastBuildStage => _lastBuildStage;
+
   /// Whether [buildScene] has completed successfully.
   bool get isBuilt => _built;
 
@@ -172,6 +184,7 @@ class RaceScene {
       );
     }
 
+    _lastBuildStage = 'track_spline';
     final profile = profileForQuality(
       _qualityPreference,
       preferLow: _preferLowQuality,
@@ -181,28 +194,41 @@ class RaceScene {
     _minElevation = _computeMinElevation(_track);
     _surfaceSampler = TrackSurfaceSampler(track: _track);
     _chunkManager = TrackChunkManager(_track, chunkCount: _chunkCount);
-    _textures = ProceduralPbrTextures.generate(
-      size: textureSize,
-      seed: trackConfig.seed,
-    );
 
+    _lastBuildStage = 'pbr_textures';
+    if (!_safeMode) {
+      try {
+        _textures = ProceduralPbrTextures.generate(
+          size: textureSize,
+          seed: trackConfig.seed,
+        );
+      } catch (_) {
+        _textures = null;
+      }
+    } else {
+      _textures = null;
+    }
+
+    _lastBuildStage = 'lighting_sky';
     final palette = paletteForBiome(trackConfig.biome).withWeather(_weather);
     _configureEnvironmentAndLighting(profile, palette);
 
+    _lastBuildStage = 'track_mesh';
     _trackMesh = TrackMeshBuilder.build(
       track: _track,
       chunkManager: _chunkManager,
       textures: _textures,
       palette: palette,
+      emissiveScale: _safeMode ? 0.55 : 1.0,
     );
     scene.root.add(_trackMesh.root);
 
-    // Player car rig.
+    _lastBuildStage = 'player_car';
     final playerRig = ProceduralCarRig(playerSpec);
     _playerCarRig = playerRig;
     scene.root.add(playerRig.root);
 
-    // 7 AI opponent rigs uniquely colored from VehicleSpec.roster / AiField.
+    _lastBuildStage = 'ai_cars';
     final effectiveAiSpecs =
         aiSpecs ?? AiField.roster.map((p) => p.spec).toList(growable: false);
     final aiCount = math.min(AiField.opponentCount, effectiveAiSpecs.length);
@@ -214,15 +240,28 @@ class RaceScene {
       scene.root.add(aiRig.root);
     }
 
+    _lastBuildStage = 'rain_pool';
     _buildRainPool();
 
+    _lastBuildStage = 'color_lut';
     _activeLutPreset = ColorLutPresets.forBiomeAndWeather(
       trackConfig.biome,
       _weather,
     );
-    _applyColorGrading(_activeLutPreset);
+    if (!_safeMode) {
+      try {
+        _applyColorGrading(_activeLutPreset);
+      } catch (_) {
+        scene.postProcess.colorGrading.lutBlend = 0.0;
+      }
+    } else {
+      scene.postProcess.colorGrading.lutBlend = 0.0;
+    }
+
+    _lastBuildStage = 'quality_profile';
     _applyQualityToScene(profile);
 
+    _lastBuildStage = 'ready';
     _built = true;
   }
 
@@ -249,7 +288,9 @@ class RaceScene {
       trackConfig.biome,
       weather,
     );
-    _applyColorGrading(_activeLutPreset);
+    if (!_safeMode) {
+      _applyColorGrading(_activeLutPreset);
+    }
     _applyQualityToScene(profile);
     _rainNode?.visible = weather == WeatherType.rain;
   }
@@ -260,7 +301,9 @@ class RaceScene {
       return;
     }
     _activeLutPreset = preset;
-    _applyColorGrading(preset);
+    if (!_safeMode) {
+      _applyColorGrading(preset);
+    }
   }
 
   /// Applies a quality preference without toggling `castsShadow`.
@@ -370,23 +413,27 @@ class RaceScene {
 
     final sun = DirectionalLight(
       direction: sunTravelDir,
-      intensity: palette.sunIntensity * 2.1,
+      intensity: _safeMode
+          ? palette.sunIntensity * 1.35
+          : palette.sunIntensity * 2.1,
       castsShadow: true,
-      shadowStrength: initialProfile.shadowStrength,
-      shadowCascadeCount: initialProfile.shadowCascadeCount,
-      shadowMapResolution: initialProfile.shadowMapResolution,
-      shadowMaxDistance: 85.0,
+      shadowStrength: _safeMode ? 0.45 : initialProfile.shadowStrength,
+      shadowCascadeCount: _safeMode ? 1 : initialProfile.shadowCascadeCount,
+      shadowMapResolution: _safeMode ? 512 : initialProfile.shadowMapResolution,
+      shadowMaxDistance: _safeMode ? 56.0 : 85.0,
       shadowDepthBias: 0.015,
     )..setColor(Color(palette.sunHex).toRgba());
 
     _sun = sun;
     scene.directionalLight = sun;
     scene.environment = EnvironmentMap.studio();
-    scene.environmentIntensity = trackConfig.biome == BiomeType.neonCity
-        ? 0.62
-        : 0.90;
+    scene.environmentIntensity = _safeMode
+        ? 0.65
+        : (trackConfig.biome == BiomeType.neonCity ? 0.62 : 0.90);
     scene.toneMapping = ToneMappingMode.pbrNeutral;
-    scene.exposure = trackConfig.biome == BiomeType.neonCity ? 1.12 : 1.0;
+    scene.exposure = _safeMode
+        ? 0.90
+        : (trackConfig.biome == BiomeType.neonCity ? 1.12 : 1.0);
 
     _applyAtmosphere(palette);
   }
@@ -412,7 +459,14 @@ class RaceScene {
     if (sun != null) {
       sun
         ..setColor(Color(palette.sunHex).toRgba())
-        ..intensity = palette.sunIntensity * 2.1;
+        ..intensity = _safeMode
+            ? palette.sunIntensity * 1.35
+            : palette.sunIntensity * 2.1;
+    }
+
+    if (_safeMode) {
+      scene.fog.enabled = false;
+      return;
     }
 
     final isDenseFog = _weather == WeatherType.fog;
@@ -452,7 +506,20 @@ class RaceScene {
     // keep the static shader cache warm.
     final sun = _sun;
     if (sun != null) {
-      sun.shadowStrength = profile.shadowStrength;
+      sun.shadowStrength = _safeMode ? 0.45 : profile.shadowStrength;
+    }
+
+    if (_safeMode) {
+      scene.screenSpaceReflections.enabled = false;
+      scene.godRays.enabled = false;
+      scene.postProcess.bloom.enabled = false;
+      scene.postProcess.colorGrading.lutBlend = 0.0;
+      scene.fog.enabled = false;
+      _playerCarRig?.setHeadlightIntensity(0.0);
+      for (var i = 0; i < _aiCarRigs.length; i++) {
+        _aiCarRigs[i].setHeadlightIntensity(0.0);
+      }
+      return;
     }
 
     // Screen-space reflections: enabled on High or wet roads on Medium/High;
