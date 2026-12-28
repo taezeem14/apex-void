@@ -31,8 +31,10 @@ android {
 
     defaultConfig {
         applicationId = "com.apexvoid.game"
-        // Impeller Vulkan baseline on Android.
-        minSdk = 29
+        // Android 9 (API 28) baseline so older phones can install cleanly;
+        // Impeller uses OpenGL ES on non-Vulkan / API < 29 devices, and
+        // UnsupportedDeviceScreen catches any GPU init failure at runtime.
+        minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

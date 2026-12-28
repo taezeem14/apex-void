@@ -4,10 +4,10 @@ abstract final class GameConfig {
   static const String appName = 'APEX//VOID';
 
   /// Active development milestone identifier.
-  static const String milestone = 'M0';
+  static const String milestone = 'M1';
 
   /// Semantic application version matching pubspec metadata.
-  static const String version = '0.1.0';
+  static const String version = '0.2.0';
 
   /// Fixed simulation tick rate in hertz.
   static const int fixedStepHz = 120;
