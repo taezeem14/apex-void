@@ -42,7 +42,7 @@ void main() {
 
   group('VehicleSpec.roster', () {
     test('contains 8 distinct original cars with valid specifications', () {
-      final roster = VehicleSpec.roster;
+      const roster = VehicleSpec.roster;
       expect(roster, hasLength(8));
 
       final ids = <String>{};

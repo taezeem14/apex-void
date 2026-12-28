@@ -202,13 +202,11 @@ class M1TestTrackScene {
 
     final DirectionalLight sun = DirectionalLight(
       direction: sunTravelDir,
-      intensity: 3.0,
       castsShadow: true,
       shadowStrength: initialProfile.shadowStrength,
       shadowCascadeCount: initialProfile.shadowCascadeCount,
       shadowMapResolution: initialProfile.shadowMapResolution,
       shadowMaxDistance: 64.0,
-      shadowDepthBias: 0.02,
     )..setColor(_sunTint.toRgba());
 
     _sun = sun;
