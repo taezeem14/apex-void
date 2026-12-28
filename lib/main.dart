@@ -1,4 +1,7 @@
-import 'package:apex_void/ui/screens/m1_drive_screen.dart';
+import 'dart:async';
+
+import 'package:apex_void/ui/controllers/game_controller.dart';
+import 'package:apex_void/ui/screens/home_screen.dart';
 import 'package:apex_void/ui/theme/apex_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,12 +27,17 @@ Future<void> main() async {
     ),
   );
 
-  runApp(const ApexVoidApp());
+  final controller = GameController();
+  unawaited(controller.initialize());
+
+  runApp(ApexVoidApp(controller: controller));
 }
 
 /// Root widget for APEX//VOID.
 class ApexVoidApp extends StatelessWidget {
-  const ApexVoidApp({super.key});
+  const ApexVoidApp({required this.controller, super.key});
+
+  final GameController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +46,7 @@ class ApexVoidApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ApexTheme.dark(),
       themeMode: ThemeMode.dark,
-      home: const M1DriveScreen(),
+      home: HomeScreen(controller: controller),
     );
   }
 }
