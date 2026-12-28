@@ -406,7 +406,7 @@ abstract final class TrackMeshBuilder {
         // Proud inner emissive energy strip for corner readability.
         final railLatA = inLatA - side * _railPride;
         final railLatB = inLatB - side * _railPride;
-        final halfH = _railHeight * 0.5;
+        const halfH = _railHeight * 0.5;
         final rBotA = _offsetSample(a, railLatA, _railCenterY - halfH);
         final rTopA = _offsetSample(a, railLatA, _railCenterY + halfH);
         final rTopB = _offsetSample(b, railLatB, _railCenterY + halfH);
