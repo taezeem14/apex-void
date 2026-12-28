@@ -74,27 +74,48 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          TAG="${GITHUB_REF_NAME}"
+          IS_MILESTONE_PRERELEASE=0
+          if [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-m[0-9]+$ ]]; then
+            IS_MILESTONE_PRERELEASE=1
+          fi
+
           missing=0
           for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!var}" ]; then
-              echo "::error::Missing required GitHub Secret: ${var}"
+              if [ "${IS_MILESTONE_PRERELEASE}" -eq 1 ]; then
+                echo "::warning::Signing secret ${var} is unset; milestone pre-release ${TAG} will use debug signing fallback."
+              else
+                echo "::error::Missing required GitHub Secret: ${var}"
+              fi
               missing=1
             fi
           done
+
           if [ "${missing}" -ne 0 ]; then
-            echo "Release builds require all four Android signing secrets."
-            exit 1
+            if [ "${IS_MILESTONE_PRERELEASE}" -eq 1 ]; then
+              echo "SIGNING_MODE=debug-fallback" >> "${GITHUB_ENV}"
+              echo "IS_PRERELEASE=true" >> "${GITHUB_ENV}"
+            else
+              echo "Stable release tags require all four Android signing secrets."
+              exit 1
+            fi
+          else
+            KEYSTORE_FILE="${RUNNER_TEMP}/upload-keystore.jks"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
+            {
+              echo "KEYSTORE_PATH=${KEYSTORE_FILE}"
+              echo "KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
+              echo "KEY_ALIAS=${ANDROID_KEY_ALIAS}"
+              echo "KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
+              echo "SIGNING_MODE=release"
+              if [ "${IS_MILESTONE_PRERELEASE}" -eq 1 ]; then
+                echo "IS_PRERELEASE=true"
+              else
+                echo "IS_PRERELEASE=false"
+              fi
+            } >> "${GITHUB_ENV}"
           fi
-
-          KEYSTORE_FILE="${RUNNER_TEMP}/upload-keystore.jks"
-          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
-
-          {
-            echo "KEYSTORE_PATH=${KEYSTORE_FILE}"
-            echo "KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
-            echo "KEY_ALIAS=${ANDROID_KEY_ALIAS}"
-            echo "KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
-          } >> "${GITHUB_ENV}"
 
       - name: Install Dart & Flutter dependencies
         run: flutter pub get
@@ -126,7 +147,7 @@ jobs:
           {
             echo "## APEX//VOID ${TAG}"
             echo ""
-            echo "Signed Android release build (\`arm64-v8a\`, \`minSdk 29\`, Impeller Vulkan + Flutter GPU)."
+            echo "Android release build (\`arm64-v8a\`, \`minSdk 29\`, Impeller Vulkan + Flutter GPU, signing: \`${SIGNING_MODE}\`)."
             echo ""
             echo "### Artifacts"
             echo ""
@@ -161,6 +182,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
           body_path: release-notes.md
           files: |
             build/app/outputs/flutter-apk/*.apk
