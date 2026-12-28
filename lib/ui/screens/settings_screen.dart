@@ -2,6 +2,7 @@ import 'package:apex_void/core/core.dart';
 import 'package:apex_void/meta/meta.dart';
 import 'package:apex_void/ui/controllers/game_controller.dart';
 import 'package:apex_void/ui/theme/apex_theme.dart';
+import 'package:apex_void/ui/widgets/animated_backdrop.dart';
 import 'package:apex_void/ui/widgets/apex_button.dart';
 import 'package:apex_void/vehicle/vehicle.dart' show ControlScheme;
 import 'package:flutter/material.dart';
@@ -28,304 +29,315 @@ class SettingsScreen extends StatelessWidget {
 
         return Scaffold(
           backgroundColor: ApexColors.voidBg,
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      const Text(
-                        'SETTINGS',
-                        style: ApexTextStyles.displayTitle,
-                      ),
-                      ApexButton(
-                        label: 'BACK',
-                        compact: true,
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          body: AnimatedApexBackdrop(
+            reducedMotion: acc.reducedMotion,
+            intensity: 0.60,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
-                        // Left: Graphics, Controls, Assists.
-                        Expanded(
-                          child: Container(
-                            decoration: ApexMetrics.panelDecoration(
-                              color: ApexColors.surface,
-                            ),
-                            padding: const EdgeInsets.all(14),
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  const Text(
-                                    'GRAPHICS QUALITY',
-                                    style: ApexTextStyles.sectionTag,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ApexSegmentStrip<QualityPreference>(
-                                    caption: 'Tier',
-                                    options:
-                                        const <
-                                          ApexSegmentOption<QualityPreference>
-                                        >[
-                                          ApexSegmentOption(
-                                            value: QualityPreference.auto,
-                                            label: 'AUTO',
-                                          ),
-                                          ApexSegmentOption(
-                                            value: QualityPreference.low,
-                                            label: 'LOW',
-                                          ),
-                                          ApexSegmentOption(
-                                            value: QualityPreference.medium,
-                                            label: 'MED',
-                                          ),
-                                          ApexSegmentOption(
-                                            value: QualityPreference.high,
-                                            label: 'HIGH',
-                                          ),
-                                        ],
-                                    selected: controller.qualityPreference,
-                                    onSelected: controller.setQualityPreference,
-                                  ),
-                                  const SizedBox(height: 14),
-                                  const Text(
-                                    'CONTROLS',
-                                    style: ApexTextStyles.sectionTag,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ApexSegmentStrip<ControlScheme>(
-                                    caption: 'Input',
-                                    options:
-                                        const <
-                                          ApexSegmentOption<ControlScheme>
-                                        >[
-                                          ApexSegmentOption(
-                                            value: ControlScheme.touch,
-                                            label: 'TOUCH',
-                                          ),
-                                          ApexSegmentOption(
-                                            value: ControlScheme.tilt,
-                                            label: 'TILT',
-                                          ),
-                                          ApexSegmentOption(
-                                            value: ControlScheme.gamepad,
-                                            label: 'PAD',
-                                          ),
-                                        ],
-                                    selected: acc.controlScheme,
-                                    onSelected: (ControlScheme s) =>
-                                        controller.updateAccessibility(
-                                          acc.copyWith(controlScheme: s),
-                                        ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _SliderRow(
-                                    'STEER SENS',
-                                    acc.steeringSensitivity,
-                                    min: 0.5,
-                                    max: 1.5,
-                                    onChanged: (double v) =>
-                                        controller.updateAccessibility(
-                                          acc.copyWith(steeringSensitivity: v),
-                                        ),
-                                  ),
-                                  _SliderRow(
-                                    'DEADZONE',
-                                    acc.gamepadDeadzone,
-                                    max: 0.35,
-                                    onChanged: (double v) =>
-                                        controller.updateAccessibility(
-                                          acc.copyWith(gamepadDeadzone: v),
-                                        ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    'GAMEPLAY',
-                                    style: ApexTextStyles.sectionTag,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: <Widget>[
-                                      ApexButton(
-                                        label: 'DAMAGE',
-                                        active: controller.damageEnabled,
-                                        compact: true,
-                                        onPressed: () =>
-                                            controller.setDamageEnabled(
-                                              !controller.damageEnabled,
-                                            ),
-                                      ),
-                                      ApexButton(
-                                        label: 'AI CATCH-UP ±8%',
-                                        active: acc.catchUpEnabled,
-                                        compact: true,
-                                        onPressed: () =>
-                                            controller.updateAccessibility(
-                                              acc.copyWith(
-                                                catchUpEnabled:
-                                                    !acc.catchUpEnabled,
-                                              ),
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                        const Text(
+                          'SETTINGS',
+                          style: ApexTextStyles.displayTitle,
                         ),
-                        const SizedBox(width: 14),
-                        // Right: Audio & Accessibility.
-                        Expanded(
-                          child: Container(
-                            decoration: ApexMetrics.panelDecoration(
-                              color: ApexColors.surface,
-                            ),
-                            padding: const EdgeInsets.all(14),
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: <Widget>[
-                                      const Text(
-                                        'AUDIO MIXER',
-                                        style: ApexTextStyles.sectionTag,
-                                      ),
-                                      ApexButton(
-                                        label: controller.isMuted
-                                            ? 'MUTED'
-                                            : 'SOUND ON',
-                                        active: !controller.isMuted,
-                                        compact: true,
-                                        onPressed: () => controller.setMuted(
-                                          !controller.isMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  _SliderRow(
-                                    'MASTER',
-                                    audio.master,
-                                    onChanged: (double v) =>
-                                        updateAudio(audio.copyWith(master: v)),
-                                  ),
-                                  _SliderRow(
-                                    'ENGINE',
-                                    audio.engine,
-                                    onChanged: (double v) =>
-                                        updateAudio(audio.copyWith(engine: v)),
-                                  ),
-                                  _SliderRow(
-                                    'SFX',
-                                    audio.sfx,
-                                    onChanged: (double v) =>
-                                        updateAudio(audio.copyWith(sfx: v)),
-                                  ),
-                                  _SliderRow(
-                                    'MUSIC',
-                                    audio.music,
-                                    onChanged: (double v) =>
-                                        updateAudio(audio.copyWith(music: v)),
-                                  ),
-                                  _SliderRow(
-                                    'CROWD',
-                                    audio.crowd,
-                                    onChanged: (double v) =>
-                                        updateAudio(audio.copyWith(crowd: v)),
-                                  ),
-                                  const Divider(height: 16),
-                                  const Text(
-                                    'ACCESSIBILITY',
-                                    style: ApexTextStyles.sectionTag,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: <Widget>[
-                                      ApexButton(
-                                        label: 'COLOR-BLIND HUD',
-                                        active: acc.colorBlindSafeHud,
-                                        compact: true,
-                                        onPressed: () =>
-                                            controller.updateAccessibility(
-                                              acc.copyWith(
-                                                colorBlindSafeHud:
-                                                    !acc.colorBlindSafeHud,
-                                              ),
-                                            ),
-                                      ),
-                                      ApexButton(
-                                        label: 'REDUCED MOTION',
-                                        active: acc.reducedMotion,
-                                        compact: true,
-                                        onPressed: () =>
-                                            controller.updateAccessibility(
-                                              acc.copyWith(
-                                                reducedMotion:
-                                                    !acc.reducedMotion,
-                                              ),
-                                            ),
-                                      ),
-                                      ApexButton(
-                                        label: 'HAPTICS',
-                                        active: acc.hapticsEnabled,
-                                        compact: true,
-                                        onPressed: () =>
-                                            controller.updateAccessibility(
-                                              acc.copyWith(
-                                                hapticsEnabled:
-                                                    !acc.hapticsEnabled,
-                                              ),
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  _SliderRow(
-                                    'TEXT SCALE',
-                                    acc.textScale,
-                                    min: 0.85,
-                                    max: 1.35,
-                                    onChanged: (double v) =>
-                                        controller.updateAccessibility(
-                                          acc.copyWith(textScale: v),
-                                        ),
-                                  ),
-                                  const Divider(height: 16),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: ApexButton(
-                                      label: 'RESET SAVE DATA',
-                                      variant: ApexButtonVariant.danger,
-                                      compact: true,
-                                      onPressed: () async {
-                                        await controller.resetAllProgress();
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                        ApexButton(
+                          label: 'BACK',
+                          compact: true,
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          // Left: Graphics, Controls, Assists.
+                          Expanded(
+                            child: Container(
+                              decoration: ApexMetrics.panelDecoration(
+                                color: ApexColors.surface,
+                              ),
+                              padding: const EdgeInsets.all(14),
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    const Text(
+                                      'GRAPHICS QUALITY',
+                                      style: ApexTextStyles.sectionTag,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    ApexSegmentStrip<QualityPreference>(
+                                      caption: 'Tier',
+                                      options:
+                                          const <
+                                            ApexSegmentOption<QualityPreference>
+                                          >[
+                                            ApexSegmentOption(
+                                              value: QualityPreference.auto,
+                                              label: 'AUTO',
+                                            ),
+                                            ApexSegmentOption(
+                                              value: QualityPreference.low,
+                                              label: 'LOW',
+                                            ),
+                                            ApexSegmentOption(
+                                              value: QualityPreference.medium,
+                                              label: 'MED',
+                                            ),
+                                            ApexSegmentOption(
+                                              value: QualityPreference.high,
+                                              label: 'HIGH',
+                                            ),
+                                          ],
+                                      selected: controller.qualityPreference,
+                                      onSelected:
+                                          controller.setQualityPreference,
+                                    ),
+                                    const SizedBox(height: 14),
+                                    const Text(
+                                      'CONTROLS',
+                                      style: ApexTextStyles.sectionTag,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    ApexSegmentStrip<ControlScheme>(
+                                      caption: 'Input',
+                                      options:
+                                          const <
+                                            ApexSegmentOption<ControlScheme>
+                                          >[
+                                            ApexSegmentOption(
+                                              value: ControlScheme.touch,
+                                              label: 'TOUCH',
+                                            ),
+                                            ApexSegmentOption(
+                                              value: ControlScheme.tilt,
+                                              label: 'TILT',
+                                            ),
+                                            ApexSegmentOption(
+                                              value: ControlScheme.gamepad,
+                                              label: 'PAD',
+                                            ),
+                                          ],
+                                      selected: acc.controlScheme,
+                                      onSelected: (ControlScheme s) =>
+                                          controller.updateAccessibility(
+                                            acc.copyWith(controlScheme: s),
+                                          ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    _SliderRow(
+                                      'STEER SENS',
+                                      acc.steeringSensitivity,
+                                      min: 0.5,
+                                      max: 1.5,
+                                      onChanged: (double v) =>
+                                          controller.updateAccessibility(
+                                            acc.copyWith(
+                                              steeringSensitivity: v,
+                                            ),
+                                          ),
+                                    ),
+                                    _SliderRow(
+                                      'DEADZONE',
+                                      acc.gamepadDeadzone,
+                                      max: 0.35,
+                                      onChanged: (double v) =>
+                                          controller.updateAccessibility(
+                                            acc.copyWith(gamepadDeadzone: v),
+                                          ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    const Text(
+                                      'GAMEPLAY',
+                                      style: ApexTextStyles.sectionTag,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: <Widget>[
+                                        ApexButton(
+                                          label: 'DAMAGE',
+                                          active: controller.damageEnabled,
+                                          compact: true,
+                                          onPressed: () =>
+                                              controller.setDamageEnabled(
+                                                !controller.damageEnabled,
+                                              ),
+                                        ),
+                                        ApexButton(
+                                          label: 'AI CATCH-UP ±8%',
+                                          active: acc.catchUpEnabled,
+                                          compact: true,
+                                          onPressed: () =>
+                                              controller.updateAccessibility(
+                                                acc.copyWith(
+                                                  catchUpEnabled:
+                                                      !acc.catchUpEnabled,
+                                                ),
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          // Right: Audio & Accessibility.
+                          Expanded(
+                            child: Container(
+                              decoration: ApexMetrics.panelDecoration(
+                                color: ApexColors.surface,
+                              ),
+                              padding: const EdgeInsets.all(14),
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: <Widget>[
+                                        const Text(
+                                          'AUDIO MIXER',
+                                          style: ApexTextStyles.sectionTag,
+                                        ),
+                                        ApexButton(
+                                          label: controller.isMuted
+                                              ? 'MUTED'
+                                              : 'SOUND ON',
+                                          active: !controller.isMuted,
+                                          compact: true,
+                                          onPressed: () => controller.setMuted(
+                                            !controller.isMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _SliderRow(
+                                      'MASTER',
+                                      audio.master,
+                                      onChanged: (double v) => updateAudio(
+                                        audio.copyWith(master: v),
+                                      ),
+                                    ),
+                                    _SliderRow(
+                                      'ENGINE',
+                                      audio.engine,
+                                      onChanged: (double v) => updateAudio(
+                                        audio.copyWith(engine: v),
+                                      ),
+                                    ),
+                                    _SliderRow(
+                                      'SFX',
+                                      audio.sfx,
+                                      onChanged: (double v) =>
+                                          updateAudio(audio.copyWith(sfx: v)),
+                                    ),
+                                    _SliderRow(
+                                      'MUSIC',
+                                      audio.music,
+                                      onChanged: (double v) =>
+                                          updateAudio(audio.copyWith(music: v)),
+                                    ),
+                                    _SliderRow(
+                                      'CROWD',
+                                      audio.crowd,
+                                      onChanged: (double v) =>
+                                          updateAudio(audio.copyWith(crowd: v)),
+                                    ),
+                                    const Divider(height: 16),
+                                    const Text(
+                                      'ACCESSIBILITY',
+                                      style: ApexTextStyles.sectionTag,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: <Widget>[
+                                        ApexButton(
+                                          label: 'COLOR-BLIND HUD',
+                                          active: acc.colorBlindSafeHud,
+                                          compact: true,
+                                          onPressed: () =>
+                                              controller.updateAccessibility(
+                                                acc.copyWith(
+                                                  colorBlindSafeHud:
+                                                      !acc.colorBlindSafeHud,
+                                                ),
+                                              ),
+                                        ),
+                                        ApexButton(
+                                          label: 'REDUCED MOTION',
+                                          active: acc.reducedMotion,
+                                          compact: true,
+                                          onPressed: () =>
+                                              controller.updateAccessibility(
+                                                acc.copyWith(
+                                                  reducedMotion:
+                                                      !acc.reducedMotion,
+                                                ),
+                                              ),
+                                        ),
+                                        ApexButton(
+                                          label: 'HAPTICS',
+                                          active: acc.hapticsEnabled,
+                                          compact: true,
+                                          onPressed: () =>
+                                              controller.updateAccessibility(
+                                                acc.copyWith(
+                                                  hapticsEnabled:
+                                                      !acc.hapticsEnabled,
+                                                ),
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    _SliderRow(
+                                      'TEXT SCALE',
+                                      acc.textScale,
+                                      min: 0.85,
+                                      max: 1.35,
+                                      onChanged: (double v) =>
+                                          controller.updateAccessibility(
+                                            acc.copyWith(textScale: v),
+                                          ),
+                                    ),
+                                    const Divider(height: 16),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: ApexButton(
+                                        label: 'RESET SAVE DATA',
+                                        variant: ApexButtonVariant.danger,
+                                        compact: true,
+                                        onPressed: () async {
+                                          await controller.resetAllProgress();
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
