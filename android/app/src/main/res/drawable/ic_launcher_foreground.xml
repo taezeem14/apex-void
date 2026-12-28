@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer sharp APEX//VOID angular chevron -->
+    <path
+        android:fillColor="#A855F7"
+        android:pathData="M54,23L80,75L67,75L54,48L41,75L28,75Z" />
+    <!-- Bright inner velocity edge -->
+    <path
+        android:fillColor="#E9D5FF"
+        android:pathData="M54,23L62,39L54,53L46,39Z" />
+    <!-- Lower void split chevron -->
+    <path
+        android:fillColor="#7E22CE"
+        android:pathData="M34,79L54,59L74,79L63,79L54,70L45,79Z" />
+    <!-- Crisp diagonal slash accent -->
+    <path
+        android:fillColor="#C084FC"
+        android:pathData="M58,29L69,75L73,75L61,29Z" />
+</vector>
