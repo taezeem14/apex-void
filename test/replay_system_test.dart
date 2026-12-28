@@ -12,7 +12,6 @@ void main() {
         biome: BiomeType.neonCity,
         weather: WeatherType.rain,
         carId: VehicleSpec.phantom.id,
-        snapshotIntervalTicks: 6,
       );
       final state = VehicleState(spec: VehicleSpec.phantom);
       final input = VehicleInput();

@@ -47,7 +47,7 @@ void main() {
       'car, wheel, and upgrade purchases validate credits and ownership',
       () {
         final garage = GarageState.initial();
-        final targetCar = VehicleSpec.vectra;
+        const targetCar = VehicleSpec.vectra;
         final tooPoor = Economy.purchaseCar(
           garage: garage,
           credits: targetCar.price - 1,

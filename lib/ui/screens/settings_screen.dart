@@ -140,7 +140,6 @@ class SettingsScreen extends StatelessWidget {
                                   _SliderRow(
                                     'DEADZONE',
                                     acc.gamepadDeadzone,
-                                    min: 0.0,
                                     max: 0.35,
                                     onChanged: (double v) =>
                                         controller.updateAccessibility(
