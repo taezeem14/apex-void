@@ -1,0 +1,60 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ / Android Studio / VS Code
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# Flutter / Dart / Pub
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+coverage/
+doc/api/
+
+# flutter_scene compiled build hook outputs
+flutter_scene_generated/
+
+# Android Gradle & local generated files
+/android/.gradle/
+/android/captures/
+/android/gradlew
+/android/gradlew.bat
+/android/gradle/wrapper/gradle-wrapper.jar
+/android/local.properties
+/android/app/debug/
+/android/app/profile/
+/android/app/release/
+
+# Signing credentials — NEVER commit keystores or key.properties
+*.jks
+*.keystore
+key.properties
+android/key.properties
+android/app/*.jks
+android/app/*.keystore
+
+# Generated release artifacts
+SHA256SUMS.txt
+release-notes.md
+*.apk
+*.aab
+*.idsig
