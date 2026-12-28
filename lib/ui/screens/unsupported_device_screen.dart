@@ -8,11 +8,13 @@ class UnsupportedDeviceScreen extends StatefulWidget {
   const UnsupportedDeviceScreen({
     required this.error,
     required this.onRetry,
+    this.onPlay2dFallback,
     super.key,
   });
 
   final Object error;
   final VoidCallback onRetry;
+  final VoidCallback? onPlay2dFallback;
 
   @override
   State<UnsupportedDeviceScreen> createState() =>
@@ -120,10 +122,19 @@ class _UnsupportedDeviceScreenState extends State<UnsupportedDeviceScreen> {
                           runSpacing: 10,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
+                            if (widget.onPlay2dFallback != null)
+                              ApexButton(
+                                label: 'Play 2D Arcade',
+                                icon: Icons.play_arrow_sharp,
+                                variant: ApexButtonVariant.acid,
+                                onPressed: widget.onPlay2dFallback,
+                              ),
                             ApexButton(
                               label: 'Retry',
                               icon: Icons.refresh_sharp,
-                              variant: ApexButtonVariant.primary,
+                              variant: widget.onPlay2dFallback != null
+                                  ? ApexButtonVariant.secondary
+                                  : ApexButtonVariant.primary,
                               onPressed: widget.onRetry,
                             ),
                             ApexButton(

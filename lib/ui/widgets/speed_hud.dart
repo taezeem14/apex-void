@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:apex_void/core/core.dart';
 import 'package:apex_void/ui/theme/apex_theme.dart';
 import 'package:apex_void/ui/widgets/telemetry_overlay.dart';
@@ -7,12 +5,12 @@ import 'package:apex_void/vehicle/vehicle.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Motorsport driving HUD overlay displaying:
-/// - Top-left: brand wordmark, car name, camera mode, and live drift badge.
-/// - Top-right: compact CAM, RESET, PAUSE, and STATS buttons plus optional
-///   collapsible [TelemetryOverlay].
-/// - Bottom-center: sharp tachometer rev arc, tabular km/h readout, bold gear
-///   indicator, and horizontal nitro bar.
+/// *HexGL* / *WipEout*-inspired skewed telemetry HUD overlay:
+/// - Top-left: brand lockup, car badge, and live drift multiplier chip.
+/// - Top-right: compact `RENDER` mode switcher (3D SAFE / 3D FULL / 2D),
+///   `CAM`, `RESET`, `STATS`, `PAUSE`, plus collapsible [TelemetryOverlay].
+/// - Bottom-center: slanted digital speed cluster (`RussoOne` km/h),
+///   segmented LED shift-bar tachometer, glowing gear square, and NOS gauge.
 class SpeedHud extends StatelessWidget {
   const SpeedHud({
     required this.hudTick,
@@ -26,31 +24,19 @@ class SpeedHud extends StatelessWidget {
     required this.onReset,
     required this.onPause,
     required this.onToggleStats,
+    this.renderModeLabel,
+    this.onCycleRenderMode,
     this.redlineRpm = 7500.0,
     this.maxRpm = 8800.0,
     super.key,
   });
 
-  /// Throttled tick notifier (~60 ms) driving live telemetry updates without
-  /// calling `setState` on the parent screen every frame.
   final ValueListenable<int> hudTick;
-
-  /// Live vehicle simulation state.
   final VehicleState vehicleState;
-
-  /// Display name of the active vehicle (e.g. `VX-01 PHANTOM`).
   final String vehicleName;
-
-  /// Active camera mode shown in the top-left badge.
   final CameraMode cameraMode;
-
-  /// Live rendering frame metrics for the collapsible telemetry panel.
   final FrameMetrics metrics;
-
-  /// Currently active rendering quality tier.
   final ResolvedQuality resolvedQuality;
-
-  /// Whether the collapsible [TelemetryOverlay] is expanded.
   final bool statsVisible;
 
   final VoidCallback onCycleCamera;
@@ -58,10 +44,12 @@ class SpeedHud extends StatelessWidget {
   final VoidCallback onPause;
   final VoidCallback onToggleStats;
 
-  /// Engine RPM where the rev arc shifts to the warning accent color.
-  final double redlineRpm;
+  /// Optional live renderer badge (e.g. `3D SAFE`, `3D FULL`, `2D`) so players
+  /// can swap out of a blank GPU frame with a single tap.
+  final String? renderModeLabel;
+  final VoidCallback? onCycleRenderMode;
 
-  /// Full-scale RPM mapped to the end of the rev arc.
+  final double redlineRpm;
   final double maxRpm;
 
   static String _cameraLabel(CameraMode mode) {
@@ -77,7 +65,7 @@ class SpeedHud extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
@@ -99,6 +87,17 @@ class SpeedHud extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      if (renderModeLabel != null &&
+                          onCycleRenderMode != null) ...<Widget>[
+                        _HudActionButton(
+                          icon: Icons.layers_sharp,
+                          label: renderModeLabel!,
+                          accent: ApexColors.acid,
+                          active: true,
+                          onPressed: onCycleRenderMode!,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       _HudActionButton(
                         icon: Icons.videocam_sharp,
                         label: 'CAM',
@@ -107,20 +106,20 @@ class SpeedHud extends StatelessWidget {
                       const SizedBox(width: 6),
                       _HudActionButton(
                         icon: Icons.refresh_sharp,
-                        label: 'RESET',
+                        label: 'RST',
                         onPressed: onReset,
                       ),
                       const SizedBox(width: 6),
                       _HudActionButton(
                         icon: Icons.bar_chart_sharp,
-                        label: 'STATS',
+                        label: 'FPS',
                         active: statsVisible,
                         onPressed: onToggleStats,
                       ),
                       const SizedBox(width: 6),
                       _HudActionButton(
                         icon: Icons.pause_sharp,
-                        label: 'PAUSE',
+                        label: 'II',
                         onPressed: onPause,
                       ),
                     ],
@@ -152,16 +151,15 @@ class SpeedHud extends StatelessWidget {
               child: IgnorePointer(
                 child: ValueListenableBuilder<int>(
                   valueListenable: hudTick,
-                  builder: (BuildContext context, int _, _) =>
-                      _TachometerCluster(
-                        speedKmh: vehicleState.speedKmh,
-                        rpm: vehicleState.rpm,
-                        gear: vehicleState.gear,
-                        nitroFuel: vehicleState.nitroFuel,
-                        isBoosting: vehicleState.isBoosting,
-                        redlineRpm: redlineRpm,
-                        maxRpm: maxRpm,
-                      ),
+                  builder: (BuildContext context, int _, _) => _HexSpeedCluster(
+                    speedKmh: vehicleState.speedKmh,
+                    rpm: vehicleState.rpm,
+                    gear: vehicleState.gear,
+                    nitroFuel: vehicleState.nitroFuel,
+                    isBoosting: vehicleState.isBoosting,
+                    redlineRpm: redlineRpm,
+                    maxRpm: maxRpm,
+                  ),
                 ),
               ),
             ),
@@ -192,45 +190,42 @@ class _TopLeftBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Container(
-            decoration: ApexMetrics.panelDecoration(),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Text(GameConfig.appName, style: ApexTextStyles.wordmark),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      vehicleName.toUpperCase(),
-                      style: ApexTextStyles.sectionTag.copyWith(
-                        fontSize: 9,
-                        letterSpacing: 1.6,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      color: ApexColors.primaryDim,
-                      child: Text(
-                        cameraLabel,
-                        style: ApexTextStyles.monoLabel.copyWith(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.4,
-                          color: ApexColors.primary,
+          ApexSlant(
+            angle: -0.10,
+            child: Container(
+              decoration: ApexMetrics.panelDecoration(
+                color: ApexColors.voidBg.withValues(alpha: 0.78),
+                borderColor: ApexColors.cyan.withValues(alpha: 0.65),
+                cut: ApexMetrics.cutSmall,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Container(width: 3, height: 22, color: ApexColors.acid),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        vehicleName.toUpperCase(),
+                        style: ApexTextStyles.cardTitle.copyWith(
+                          fontSize: 12,
+                          letterSpacing: 1.2,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      Text(
+                        '${GameConfig.appName} // $cameraLabel',
+                        style: ApexTextStyles.monoLabel.copyWith(
+                          fontSize: 8,
+                          color: ApexColors.cyan,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -242,45 +237,38 @@ class _TopLeftBadge extends StatelessWidget {
               if (!drifting && score <= 0) {
                 return const SizedBox.shrink();
               }
-              return Container(
-                decoration: ApexMetrics.panelDecoration(
-                  color: ApexColors.accentDim,
-                  borderColor: ApexColors.accent,
-                  cut: ApexMetrics.cutSmall,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const SizedBox(
-                      width: 6,
-                      height: 6,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: ApexColors.accent),
+              return ApexSlant(
+                child: Container(
+                  decoration: ApexMetrics.panelDecoration(
+                    color: ApexColors.accentDim.withValues(alpha: 0.90),
+                    borderColor: ApexColors.accent,
+                    cut: ApexMetrics.cutSmall,
+                    glowColor: ApexColors.accent,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        drifting ? 'DRIFT' : 'BANK',
+                        style: ApexTextStyles.monoLabel.copyWith(
+                          fontSize: 9,
+                          color: ApexColors.accent,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      drifting ? 'DRIFT' : 'BANK',
-                      style: ApexTextStyles.monoLabel.copyWith(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.6,
-                        color: ApexColors.accent,
+                      const SizedBox(width: 8),
+                      Text(
+                        '+$score',
+                        style: ApexTextStyles.monoHero.copyWith(
+                          fontSize: 16,
+                          color: ApexColors.acid,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '+$score',
-                      style: ApexTextStyles.monoValue.copyWith(
-                        fontSize: 12,
-                        color: ApexColors.textPrimary,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -297,20 +285,26 @@ class _HudActionButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.active = false,
+    this.accent = ApexColors.cyan,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
   final bool active;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
     final shape = ApexMetrics.chamferBorder(
-      borderColor: active ? ApexColors.primary : ApexColors.border,
+      cut: 5,
+      borderColor: active ? accent : ApexColors.borderBright,
+      borderWidth: active ? 1.4 : 1.0,
     );
-    final bgColor = active ? ApexColors.primaryDim : ApexColors.surfacePanel;
-    final fgColor = active ? ApexColors.primary : ApexColors.textPrimary;
+    final bgColor = active
+        ? accent.withValues(alpha: 0.18)
+        : ApexColors.voidBg.withValues(alpha: 0.80);
+    final fgColor = active ? accent : ApexColors.textPrimary;
 
     return Tooltip(
       message: label,
@@ -321,20 +315,18 @@ class _HudActionButton extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           customBorder: shape,
-          splashColor: ApexColors.primary.withValues(alpha: 0.2),
+          splashColor: accent.withValues(alpha: 0.25),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(icon, size: 14, color: fgColor),
-                const SizedBox(width: 5),
+                Icon(icon, size: 13, color: fgColor),
+                const SizedBox(width: 4),
                 Text(
                   label,
                   style: ApexTextStyles.monoLabel.copyWith(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.3,
+                    fontSize: 8.5,
                     color: fgColor,
                   ),
                 ),
@@ -347,8 +339,9 @@ class _HudActionButton extends StatelessWidget {
   }
 }
 
-class _TachometerCluster extends StatelessWidget {
-  const _TachometerCluster({
+/// *HexGL* × *Speed Dreams* skewed digital cluster with segmented LED shift bar.
+class _HexSpeedCluster extends StatelessWidget {
+  const _HexSpeedCluster({
     required this.speedKmh,
     required this.rpm,
     required this.gear,
@@ -381,235 +374,153 @@ class _TachometerCluster extends StatelessWidget {
     final nearRedline = rpmRatio >= redlineRatio;
     final clampedNitro = (nitroFuel.isFinite ? nitroFuel : 0.0).clamp(0.0, 1.0);
 
-    final borderColor = isBoosting || nearRedline
+    final glowColor = isBoosting
+        ? ApexColors.cyan
+        : nearRedline
         ? ApexColors.accent
-        : ApexColors.borderBright;
+        : ApexColors.primary;
 
-    return Container(
-      width: 212,
-      decoration: ApexMetrics.panelDecoration(borderColor: borderColor),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          SizedBox(
-            width: 188,
-            height: 76,
-            child: Stack(
-              alignment: Alignment.bottomCenter,
+    const totalBars = 14;
+    final litBars = (rpmRatio * totalBars).round();
+
+    return ApexSlant(
+      angle: -0.10,
+      child: Container(
+        width: 224,
+        decoration: ApexMetrics.panelDecoration(
+          color: ApexColors.voidBg.withValues(alpha: 0.84),
+          borderColor: glowColor,
+          borderWidth: 1.4,
+          glowColor: glowColor,
+          glowAlpha: isBoosting || nearRedline ? 0.34 : 0.16,
+        ),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // Segmented LED shift bar.
+            Row(
               children: <Widget>[
-                CustomPaint(
-                  size: const Size(188, 76),
-                  painter: _RevArcPainter(
-                    rpmRatio: rpmRatio,
-                    redlineRatio: redlineRatio,
-                    isBoosting: isBoosting,
+                for (var i = 0; i < totalBars; i++)
+                  Expanded(
+                    child: Container(
+                      height: 6,
+                      margin: const EdgeInsets.only(right: 2),
+                      color: i < litBars
+                          ? (i >= totalBars * redlineRatio
+                                ? ApexColors.accent
+                                : i >= totalBars * 0.65
+                                ? ApexColors.acid
+                                : ApexColors.cyan)
+                          : ApexColors.surfaceElevated,
+                    ),
                   ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            // Big italic speed hero + glowing gear badge.
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      safeSpeed.toString().padLeft(3, '0'),
+                      style: ApexTextStyles.monoHero.copyWith(
+                        fontSize: 40,
+                        height: 0.90,
+                        color: isBoosting
+                            ? ApexColors.cyan
+                            : ApexColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      isBoosting ? 'BOOST // KM/H' : 'KM/H',
+                      style: ApexTextStyles.monoLabel.copyWith(
+                        fontSize: 8,
+                        letterSpacing: 1.8,
+                        color: isBoosting
+                            ? ApexColors.cyan
+                            : ApexColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Text(
-                            safeSpeed.toString().padLeft(3, '0'),
-                            style: ApexTextStyles.monoHero.copyWith(
-                              fontSize: 34,
-                              height: 0.95,
-                              letterSpacing: 1.0,
-                              color: isBoosting
-                                  ? ApexColors.accent
-                                  : ApexColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'KM/H',
-                            style: ApexTextStyles.monoLabel.copyWith(
-                              fontSize: 8,
-                              letterSpacing: 1.8,
-                              color: ApexColors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 10),
-                      Container(
-                        width: 28,
-                        height: 36,
-                        alignment: Alignment.center,
-                        decoration: ShapeDecoration(
-                          color: nearRedline
-                              ? ApexColors.accentDim
-                              : ApexColors.primaryDim,
-                          shape: ApexMetrics.chamferBorder(
-                            cut: 4,
-                            borderColor: nearRedline
-                                ? ApexColors.accent
-                                : ApexColors.primary,
-                          ),
-                        ),
-                        child: Text(
-                          _gearText(gear),
-                          style: ApexTextStyles.monoHero.copyWith(
-                            fontSize: 20,
-                            color: nearRedline
-                                ? ApexColors.accent
-                                : ApexColors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
+                Container(
+                  width: 38,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    color: nearRedline
+                        ? ApexColors.accent
+                        : isBoosting
+                        ? ApexColors.cyan
+                        : ApexColors.acid,
+                    shape: ApexMetrics.chamferBorder(
+                      cut: 5,
+                      borderColor: Colors.transparent,
+                      borderWidth: 0,
+                    ),
+                  ),
+                  child: Text(
+                    _gearText(gear),
+                    style: ApexTextStyles.monoHero.copyWith(
+                      fontSize: 26,
+                      color: ApexColors.voidBg,
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: <Widget>[
-              Text(
-                'NOS',
-                style: ApexTextStyles.monoLabel.copyWith(
-                  fontSize: 8,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.4,
-                  color: isBoosting ? ApexColors.accent : ApexColors.textMuted,
+            const SizedBox(height: 7),
+            // Slanted NOS fuel bar.
+            Row(
+              children: <Widget>[
+                Text(
+                  'NOS',
+                  style: ApexTextStyles.monoLabel.copyWith(
+                    fontSize: 8,
+                    color: isBoosting ? ApexColors.cyan : ApexColors.textMuted,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SizedBox(
-                  height: 6,
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(color: ApexColors.voidBg),
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: clampedNitro,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: isBoosting
-                              ? ApexColors.accent
-                              : clampedNitro > 0.2
-                              ? ApexColors.primary
-                              : ApexColors.textMuted,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 6,
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        color: ApexColors.surfaceElevated,
+                      ),
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: clampedNitro,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: isBoosting
+                                  ? const <Color>[
+                                      ApexColors.acid,
+                                      ApexColors.cyan,
+                                    ]
+                                  : const <Color>[
+                                      ApexColors.primary,
+                                      ApexColors.cyan,
+                                    ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
-  }
-}
-
-class _RevArcPainter extends CustomPainter {
-  const _RevArcPainter({
-    required this.rpmRatio,
-    required this.redlineRatio,
-    required this.isBoosting,
-  });
-
-  final double rpmRatio;
-  final double redlineRatio;
-  final bool isBoosting;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width * 0.5, size.height + 16);
-    final radius = size.width * 0.45;
-    const startAngle = math.pi * 1.12;
-    const sweepTotal = math.pi * 0.76;
-    const trackWidth = 6.0;
-
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    final trackPaint = Paint()
-      ..color = ApexColors.voidBg
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = trackWidth
-      ..strokeCap = StrokeCap.butt;
-    canvas.drawArc(rect, startAngle, sweepTotal, false, trackPaint);
-
-    // Redline zone guide tick.
-    final redlinePaint = Paint()
-      ..color = ApexColors.accent.withValues(alpha: 0.35)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = trackWidth
-      ..strokeCap = StrokeCap.butt;
-    canvas.drawArc(
-      rect,
-      startAngle + (sweepTotal * redlineRatio),
-      sweepTotal * (1.0 - redlineRatio),
-      false,
-      redlinePaint,
-    );
-
-    if (rpmRatio > 0.0) {
-      final normalEnd = math.min(rpmRatio, redlineRatio);
-      final primaryPaint = Paint()
-        ..color = isBoosting ? ApexColors.accent : ApexColors.primary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = trackWidth
-        ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(
-        rect,
-        startAngle,
-        sweepTotal * normalEnd,
-        false,
-        primaryPaint,
-      );
-
-      if (rpmRatio > redlineRatio) {
-        final redPaint = Paint()
-          ..color = ApexColors.accent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = trackWidth
-          ..strokeCap = StrokeCap.butt;
-        canvas.drawArc(
-          rect,
-          startAngle + (sweepTotal * redlineRatio),
-          sweepTotal * (rpmRatio - redlineRatio),
-          false,
-          redPaint,
-        );
-      }
-    }
-
-    // Crisp motorsport tick marks along the outer edge.
-    const tickCount = 12;
-    final tickPaint = Paint()..strokeWidth = 1.2;
-    for (var i = 0; i <= tickCount; i++) {
-      final t = i / tickCount;
-      final angle = startAngle + (sweepTotal * t);
-      final cosA = math.cos(angle);
-      final sinA = math.sin(angle);
-      final inner = radius - 8.0;
-      final outer = radius + 6.0;
-      tickPaint.color = t >= redlineRatio
-          ? ApexColors.accent.withValues(alpha: 0.85)
-          : ApexColors.borderBright.withValues(alpha: 0.75);
-      canvas.drawLine(
-        Offset(center.dx + (cosA * inner), center.dy + (sinA * inner)),
-        Offset(center.dx + (cosA * outer), center.dy + (sinA * outer)),
-        tickPaint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _RevArcPainter oldDelegate) {
-    return oldDelegate.rpmRatio != rpmRatio ||
-        oldDelegate.redlineRatio != redlineRatio ||
-        oldDelegate.isBoosting != isBoosting;
   }
 }

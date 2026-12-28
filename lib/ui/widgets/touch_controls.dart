@@ -3,8 +3,6 @@ import 'package:apex_void/vehicle/vehicle.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Bitmask flags for active touch controls so pad visuals update without
-/// rebuilding the host screen.
 abstract final class _PadBit {
   static const int steerLeft = 1 << 0;
   static const int steerRight = 1 << 1;
@@ -31,12 +29,8 @@ enum _ControlSlot {
   final int bit;
 }
 
-/// Multi-touch [Listener]-based racing pad overlay that mutates [input]
+/// Multi-touch [Listener]-based neon racing pad overlay mutating [input]
 /// directly with zero per-frame allocations.
-///
-/// Tracks every active `pointerId` independently so steering, throttle,
-/// handbrake, nitro, and manual shifts work simultaneously without stuck
-/// buttons on pointer cancellation.
 class TouchControls extends StatefulWidget {
   const TouchControls({
     required this.input,
@@ -48,23 +42,11 @@ class TouchControls extends StatefulWidget {
     super.key,
   });
 
-  /// Mutable input buffer updated directly on pointer transitions.
   final VehicleInput input;
-
-  /// When `false`, displays crisp compact `-` / `+` shift paddles near the
-  /// right thumb cluster.
   final bool autoGearbox;
-
-  /// Throttled nitro fuel readout (`0.0`..`1.0`) driving the charged glow bar.
   final ValueListenable<double> nitroFuelListenable;
-
-  /// Disables touches and clears held controls when paused or occluded.
   final bool enabled;
-
-  /// Optional edge callback fired on `+` paddle pointer down.
   final VoidCallback? onShiftUp;
-
-  /// Optional edge callback fired on `-` paddle pointer down.
   final VoidCallback? onShiftDown;
 
   @override
@@ -206,7 +188,7 @@ class _TouchControlsState extends State<TouchControls> {
       child: IgnorePointer(
         ignoring: !widget.enabled,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -223,7 +205,7 @@ class _TouchControlsState extends State<TouchControls> {
   Widget _buildSteeringCluster() {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints _) {
-        const padWidth = 84.0;
+        const padWidth = 86.0;
         const padGap = 10.0;
         const totalWidth = (padWidth * 2) + padGap;
         _steeringClusterWidth = totalWidth;
@@ -240,8 +222,6 @@ class _TouchControlsState extends State<TouchControls> {
             child: ValueListenableBuilder<int>(
               valueListenable: _pressedMask,
               builder: (BuildContext context, int mask, _) {
-                final leftActive = (mask & _PadBit.steerLeft) != 0;
-                final rightActive = (mask & _PadBit.steerRight) != 0;
                 return Row(
                   children: <Widget>[
                     _SteerPad(
@@ -249,7 +229,7 @@ class _TouchControlsState extends State<TouchControls> {
                       height: 92,
                       label: 'LEFT',
                       icon: Icons.chevron_left_sharp,
-                      active: leftActive,
+                      active: (mask & _PadBit.steerLeft) != 0,
                     ),
                     const SizedBox(width: padGap),
                     _SteerPad(
@@ -257,7 +237,7 @@ class _TouchControlsState extends State<TouchControls> {
                       height: 92,
                       label: 'RIGHT',
                       icon: Icons.chevron_right_sharp,
-                      active: rightActive,
+                      active: (mask & _PadBit.steerRight) != 0,
                     ),
                   ],
                 );
@@ -296,17 +276,17 @@ class _TouchControlsState extends State<TouchControls> {
                     onRelease: _releasePointer,
                     active: shiftDownActive,
                     borderColor: shiftDownActive
-                        ? ApexColors.primary
+                        ? ApexColors.cyan
                         : ApexColors.borderBright,
                     fillColor: shiftDownActive
-                        ? ApexColors.primaryDim
-                        : ApexColors.surfacePanel,
+                        ? ApexColors.cyanDim
+                        : ApexColors.voidBg.withValues(alpha: 0.72),
                     child: Text(
                       '−',
                       style: ApexTextStyles.monoHero.copyWith(
                         fontSize: 18,
                         color: shiftDownActive
-                            ? ApexColors.primary
+                            ? ApexColors.cyan
                             : ApexColors.textPrimary,
                       ),
                     ),
@@ -320,17 +300,17 @@ class _TouchControlsState extends State<TouchControls> {
                     onRelease: _releasePointer,
                     active: shiftUpActive,
                     borderColor: shiftUpActive
-                        ? ApexColors.primary
+                        ? ApexColors.cyan
                         : ApexColors.borderBright,
                     fillColor: shiftUpActive
-                        ? ApexColors.primaryDim
-                        : ApexColors.surfacePanel,
+                        ? ApexColors.cyanDim
+                        : ApexColors.voidBg.withValues(alpha: 0.72),
                     child: Text(
                       '+',
                       style: ApexTextStyles.monoHero.copyWith(
                         fontSize: 18,
                         color: shiftUpActive
-                            ? ApexColors.primary
+                            ? ApexColors.cyan
                             : ApexColors.textPrimary,
                       ),
                     ),
@@ -352,44 +332,40 @@ class _TouchControlsState extends State<TouchControls> {
                         final clampedFuel = fuel.clamp(0.0, 1.0);
                         final charged = clampedFuel > 0.2;
                         final border = nitroActive
-                            ? ApexColors.accent
+                            ? ApexColors.acid
                             : charged
-                            ? ApexColors.primary
+                            ? ApexColors.cyan
                             : ApexColors.border;
                         final bg = nitroActive
-                            ? ApexColors.accent.withValues(alpha: 0.30)
+                            ? ApexColors.cyan.withValues(alpha: 0.34)
                             : charged
-                            ? ApexColors.primaryDim
-                            : ApexColors.surfacePanel;
-                        final glowColor = nitroActive
-                            ? ApexColors.accent
-                            : ApexColors.primary;
+                            ? ApexColors.cyanDim.withValues(alpha: 0.84)
+                            : ApexColors.voidBg.withValues(alpha: 0.72);
                         return _TouchPad(
                           slot: _ControlSlot.nitro,
-                          width: 78,
-                          height: 44,
+                          width: 80,
+                          height: 46,
                           onDown: _setPointer,
                           onRelease: _releasePointer,
                           active: nitroActive,
                           borderColor: border,
                           fillColor: bg,
-                          glowColor: charged ? glowColor : null,
+                          glowColor: charged ? ApexColors.cyan : null,
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: <Widget>[
                               Text(
-                                'NITRO',
-                                style: ApexTextStyles.buttonLabel.copyWith(
-                                  fontSize: 10,
-                                  letterSpacing: 1.5,
+                                'NOS',
+                                style: ApexTextStyles.cardTitle.copyWith(
+                                  fontSize: 12,
                                   color: nitroActive
-                                      ? ApexColors.textPrimary
+                                      ? ApexColors.acid
                                       : charged
-                                      ? ApexColors.primary
+                                      ? ApexColors.cyan
                                       : ApexColors.textMuted,
                                 ),
                               ),
-                              const SizedBox(height: 5),
+                              const SizedBox(height: 4),
                               SizedBox(
                                 width: 58,
                                 height: 4,
@@ -402,9 +378,9 @@ class _TouchControlsState extends State<TouchControls> {
                                     widthFactor: clampedFuel,
                                     child: ColoredBox(
                                       color: nitroActive
-                                          ? ApexColors.accent
+                                          ? ApexColors.acid
                                           : charged
-                                          ? ApexColors.primary
+                                          ? ApexColors.cyan
                                           : ApexColors.textMuted,
                                     ),
                                   ),
@@ -418,24 +394,24 @@ class _TouchControlsState extends State<TouchControls> {
                     const SizedBox(height: 8),
                     _TouchPad(
                       slot: _ControlSlot.handbrake,
-                      width: 78,
+                      width: 80,
                       height: 44,
                       onDown: _setPointer,
                       onRelease: _releasePointer,
                       active: driftActive,
                       borderColor: driftActive
-                          ? ApexColors.accent
+                          ? ApexColors.amber
                           : ApexColors.borderBright,
                       fillColor: driftActive
-                          ? ApexColors.accent.withValues(alpha: 0.28)
-                          : ApexColors.surfacePanel,
+                          ? ApexColors.amber.withValues(alpha: 0.28)
+                          : ApexColors.voidBg.withValues(alpha: 0.72),
+                      glowColor: driftActive ? ApexColors.amber : null,
                       child: Text(
                         'DRIFT',
-                        style: ApexTextStyles.buttonLabel.copyWith(
-                          fontSize: 10,
-                          letterSpacing: 1.5,
+                        style: ApexTextStyles.cardTitle.copyWith(
+                          fontSize: 11,
                           color: driftActive
-                              ? ApexColors.accent
+                              ? ApexColors.amber
                               : ApexColors.textPrimary,
                         ),
                       ),
@@ -452,24 +428,25 @@ class _TouchControlsState extends State<TouchControls> {
                   active: brakeActive,
                   borderColor: brakeActive
                       ? ApexColors.accent
-                      : ApexColors.border,
+                      : ApexColors.borderBright,
                   fillColor: brakeActive
-                      ? ApexColors.accentDim
-                      : ApexColors.surfacePanel,
+                      ? ApexColors.accent.withValues(alpha: 0.34)
+                      : ApexColors.voidBg.withValues(alpha: 0.72),
+                  glowColor: brakeActive ? ApexColors.accent : null,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       Icon(
                         Icons.keyboard_double_arrow_down_sharp,
-                        size: 16,
+                        size: 18,
                         color: brakeActive
                             ? ApexColors.accent
                             : ApexColors.textMuted,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         'BRK',
-                        style: ApexTextStyles.buttonLabel.copyWith(
+                        style: ApexTextStyles.cardTitle.copyWith(
                           fontSize: 10,
                           color: brakeActive
                               ? ApexColors.accent
@@ -482,37 +459,34 @@ class _TouchControlsState extends State<TouchControls> {
                 const SizedBox(width: 8),
                 _TouchPad(
                   slot: _ControlSlot.gas,
-                  width: 80,
+                  width: 82,
                   height: 112,
                   onDown: _setPointer,
                   onRelease: _releasePointer,
                   active: gasActive,
                   borderColor: gasActive
-                      ? ApexColors.primary
-                      : ApexColors.borderBright,
+                      ? ApexColors.acid
+                      : ApexColors.acid.withValues(alpha: 0.65),
                   fillColor: gasActive
-                      ? ApexColors.primary.withValues(alpha: 0.36)
-                      : ApexColors.primaryDim.withValues(alpha: 0.88),
-                  glowColor: gasActive ? ApexColors.primary : null,
+                      ? ApexColors.acid.withValues(alpha: 0.38)
+                      : ApexColors.acidDim.withValues(alpha: 0.80),
+                  glowColor: ApexColors.acid,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       Icon(
                         Icons.keyboard_double_arrow_up_sharp,
-                        size: 20,
-                        color: gasActive
-                            ? ApexColors.textPrimary
-                            : ApexColors.primary,
+                        size: 24,
+                        color: gasActive ? ApexColors.voidBg : ApexColors.acid,
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(
                         'GAS',
-                        style: ApexTextStyles.buttonLabel.copyWith(
-                          fontSize: 12,
-                          letterSpacing: 2.0,
+                        style: ApexTextStyles.cardTitle.copyWith(
+                          fontSize: 14,
                           color: gasActive
-                              ? ApexColors.textPrimary
-                              : ApexColors.primary,
+                              ? ApexColors.voidBg
+                              : ApexColors.acid,
                         ),
                       ),
                     ],
@@ -544,11 +518,11 @@ class _SteerPad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = active ? ApexColors.primary : ApexColors.borderBright;
+    final borderColor = active ? ApexColors.cyan : ApexColors.borderBright;
     final fillColor = active
-        ? ApexColors.primary.withValues(alpha: 0.30)
-        : ApexColors.surfacePanel;
-    final fgColor = active ? ApexColors.textPrimary : ApexColors.textMuted;
+        ? ApexColors.cyan.withValues(alpha: 0.28)
+        : ApexColors.voidBg.withValues(alpha: 0.72);
+    final fgColor = active ? ApexColors.cyan : ApexColors.textMuted;
 
     return Container(
       width: width,
@@ -558,12 +532,12 @@ class _SteerPad extends StatelessWidget {
         shape: ApexMetrics.chamferBorder(
           cut: ApexMetrics.cutMedium,
           borderColor: borderColor,
-          borderWidth: active ? 1.5 : 1.0,
+          borderWidth: active ? 1.6 : 1.0,
         ),
         shadows: active
             ? <BoxShadow>[
                 BoxShadow(
-                  color: ApexColors.primary.withValues(alpha: 0.25),
+                  color: ApexColors.cyan.withValues(alpha: 0.30),
                   blurRadius: 12,
                 ),
               ]
@@ -572,14 +546,11 @@ class _SteerPad extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Icon(icon, size: 30, color: fgColor),
-          const SizedBox(height: 2),
+          Icon(icon, size: 32, color: fgColor),
           Text(
             label,
             style: ApexTextStyles.monoLabel.copyWith(
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.6,
+              fontSize: 8.5,
               color: fgColor,
             ),
           ),
@@ -629,12 +600,12 @@ class _TouchPad extends StatelessWidget {
           color: fillColor,
           shape: ApexMetrics.chamferBorder(
             borderColor: borderColor,
-            borderWidth: active ? 1.5 : 1.0,
+            borderWidth: active ? 1.6 : 1.0,
           ),
           shadows: glowColor != null
               ? <BoxShadow>[
                   BoxShadow(
-                    color: glowColor!.withValues(alpha: active ? 0.35 : 0.20),
+                    color: glowColor!.withValues(alpha: active ? 0.36 : 0.16),
                     blurRadius: active ? 14 : 8,
                   ),
                 ]

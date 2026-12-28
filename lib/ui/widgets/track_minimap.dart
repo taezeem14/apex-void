@@ -5,15 +5,15 @@ import 'package:apex_void/vehicle/vehicle.dart';
 import 'package:apex_void/world/world.dart';
 import 'package:flutter/material.dart';
 
-/// Compact sharp-bordered track minimap rendering the closed spline circuit,
-/// start/finish marker, AI opponents, and highlighted player arrow.
+/// Compact *SuperTuxKart* / *HexGL*-inspired minimap with glowing spline loop,
+/// rival pips, and directional player chevron arrow.
 class TrackMinimap extends StatelessWidget {
   const TrackMinimap({
     required this.track,
     required this.playerState,
     required this.aiStates,
     this.colorBlindSafe = false,
-    this.size = 112.0,
+    this.size = 104.0,
     super.key,
   });
 
@@ -29,8 +29,8 @@ class TrackMinimap extends StatelessWidget {
       width: size,
       height: size,
       decoration: ApexMetrics.panelDecoration(
-        color: ApexColors.voidBg.withValues(alpha: 0.72),
-        borderColor: ApexColors.borderBright,
+        color: ApexColors.voidBg.withValues(alpha: 0.78),
+        borderColor: ApexColors.cyan.withValues(alpha: 0.65),
         cut: ApexMetrics.cutSmall,
       ),
       padding: const EdgeInsets.all(8),
@@ -39,6 +39,10 @@ class TrackMinimap extends StatelessWidget {
           track: track,
           playerX: playerState.position.x,
           playerZ: playerState.position.z,
+          playerHeading: math.atan2(
+            playerState.forward.x,
+            -playerState.forward.z,
+          ),
           aiPositions: <Offset>[
             for (final ai in aiStates) Offset(ai.position.x, ai.position.z),
           ],
@@ -54,6 +58,7 @@ class _MinimapPainter extends CustomPainter {
     required this.track,
     required this.playerX,
     required this.playerZ,
+    required this.playerHeading,
     required this.aiPositions,
     required this.colorBlindSafe,
   });
@@ -61,6 +66,7 @@ class _MinimapPainter extends CustomPainter {
   final SplineTrack track;
   final double playerX;
   final double playerZ;
+  final double playerHeading;
   final List<Offset> aiPositions;
   final bool colorBlindSafe;
 
@@ -83,7 +89,7 @@ class _MinimapPainter extends CustomPainter {
 
     final spanX = math.max(1.0, maxX - minX);
     final spanZ = math.max(1.0, maxZ - minZ);
-    final scale = math.min(size.width / spanX, size.height / spanZ) * 0.90;
+    final scale = math.min(size.width / spanX, size.height / spanZ) * 0.88;
     final offX = (size.width - spanX * scale) * 0.5;
     final offY = (size.height - spanZ * scale) * 0.5;
 
@@ -99,54 +105,57 @@ class _MinimapPainter extends CustomPainter {
     }
     path.close();
 
+    // Outer glow stroke.
     canvas.drawPath(
       path,
       Paint()
-        ..color = ApexColors.borderBright
+        ..color = ApexColors.cyan.withValues(alpha: 0.25)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0
+        ..strokeWidth = 6.0
         ..strokeJoin = StrokeJoin.round,
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = ApexColors.surfaceElevated
+        ..color = ApexColors.primary.withValues(alpha: 0.85)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0
+        ..strokeWidth = 2.6
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // Start/finish tick.
-    canvas.drawCircle(first, 3.0, Paint()..color = ApexColors.textPrimary);
+    // Start/finish marker.
+    canvas.drawCircle(first, 3.0, Paint()..color = Colors.white);
 
     // AI rival dots.
-    final aiColor = colorBlindSafe
-        ? const Color(0xFFFFB74D)
-        : ApexColors.textMuted;
-    final aiPaint = Paint()..color = aiColor;
+    final aiPaint = Paint()
+      ..color = colorBlindSafe ? ApexColors.amber : ApexColors.accent;
     for (final p in aiPositions) {
-      canvas.drawCircle(toCanvas(p.dx, p.dy), 2.5, aiPaint);
+      canvas.drawCircle(toCanvas(p.dx, p.dy), 2.4, aiPaint);
     }
 
-    // Player marker (diamond for high contrast & color-blind accessibility).
+    // Directional player arrow.
     final pl = toCanvas(playerX, playerZ);
-    final playerColor = colorBlindSafe
-        ? const Color(0xFF00E5FF)
-        : ApexColors.primary;
-    final diamond = Path()
-      ..moveTo(pl.dx, pl.dy - 4.5)
-      ..lineTo(pl.dx + 4.5, pl.dy)
-      ..lineTo(pl.dx, pl.dy + 4.5)
-      ..lineTo(pl.dx - 4.5, pl.dy)
+    canvas.save();
+    canvas.translate(pl.dx, pl.dy);
+    canvas.rotate(playerHeading);
+    final arrow = Path()
+      ..moveTo(0, -5.5)
+      ..lineTo(4.2, 4.0)
+      ..lineTo(0, 1.8)
+      ..lineTo(-4.2, 4.0)
       ..close();
-    canvas.drawPath(diamond, Paint()..color = playerColor);
     canvas.drawPath(
-      diamond,
+      arrow,
+      Paint()..color = colorBlindSafe ? ApexColors.cyan : ApexColors.acid,
+    );
+    canvas.drawPath(
+      arrow,
       Paint()
-        ..color = ApexColors.textPrimary
+        ..color = ApexColors.voidBg
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
+    canvas.restore();
   }
 
   @override
