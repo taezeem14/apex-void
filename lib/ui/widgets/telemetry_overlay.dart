@@ -28,9 +28,7 @@ class TelemetryOverlay extends StatelessWidget {
     return Container(
       width: 196,
       decoration: ApexMetrics.panelDecoration(
-        color: ApexColors.surfacePanel,
         borderColor: belowFloor ? ApexColors.accent : ApexColors.border,
-        cut: ApexMetrics.cutMedium,
       ),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(

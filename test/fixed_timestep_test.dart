@@ -19,11 +19,7 @@ void main() {
     });
 
     test('accumulates exact 120 Hz steps from a 60 Hz frame', () {
-      final stepper = FixedTimestep(
-        fixedDt: fixedDt,
-        maxFrameDelta: 0.1,
-        maxStepsPerFrame: 8,
-      );
+      final stepper = FixedTimestep();
       final observedDts = <double>[];
 
       final alpha = stepper.step(1.0 / 60.0, observedDts.add);
@@ -38,11 +34,7 @@ void main() {
     });
 
     test('preserves sub-step remainder and returns alpha in [0, 1]', () {
-      final stepper = FixedTimestep(
-        fixedDt: fixedDt,
-        maxFrameDelta: 0.1,
-        maxStepsPerFrame: 8,
-      );
+      final stepper = FixedTimestep();
       var steps = 0;
 
       final alpha1 = stepper.step(fixedDt * 0.5, (_) => steps++);
@@ -68,7 +60,6 @@ void main() {
 
     test('clamps frame delta to prevent spiral of death', () {
       final stepper = FixedTimestep(
-        fixedDt: fixedDt,
         maxFrameDelta: fixedDt * 4,
         maxStepsPerFrame: 20,
       );
@@ -83,7 +74,6 @@ void main() {
 
     test('caps fixed steps per frame with maxStepsPerFrame', () {
       final stepper = FixedTimestep(
-        fixedDt: fixedDt,
         maxFrameDelta: fixedDt * 20,
         maxStepsPerFrame: 5,
       );
@@ -97,11 +87,7 @@ void main() {
     });
 
     test('handles zero, negative, and NaN deltas safely', () {
-      final stepper = FixedTimestep(
-        fixedDt: fixedDt,
-        maxFrameDelta: 0.1,
-        maxStepsPerFrame: 8,
-      );
+      final stepper = FixedTimestep();
       var steps = 0;
 
       // Seed a known sub-step remainder first.
@@ -120,11 +106,7 @@ void main() {
     });
 
     test('reset clears accumulator, alpha, and totalSteps', () {
-      final stepper = FixedTimestep(
-        fixedDt: fixedDt,
-        maxFrameDelta: 0.1,
-        maxStepsPerFrame: 8,
-      );
+      final stepper = FixedTimestep();
       var steps = 0;
 
       stepper.step(fixedDt * 2.5, (_) => steps++);
