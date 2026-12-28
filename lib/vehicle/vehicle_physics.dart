@@ -143,7 +143,7 @@ final class VehiclePhysics {
     for (var i = 0; i < 4; i++) {
       final wheel = state.wheels[i];
       _mountWorld.setFrom(wheel.localOffset);
-      state.rotation.rotate(_mountWorld);
+      VehicleState.rotateByQuaternion(state.rotation, _mountWorld);
       _mountWorld.add(state.position);
 
       surface.sample(_mountWorld.x, _mountWorld.y, _mountWorld.z, _surfaceHit);
@@ -721,7 +721,7 @@ final class VehiclePhysics {
     for (var i = 0; i < 4; i++) {
       final wheel = state.wheels[i];
       _mountWorld.setFrom(wheel.localOffset);
-      state.rotation.rotate(_mountWorld);
+      VehicleState.rotateByQuaternion(state.rotation, _mountWorld);
       _mountWorld.add(state.position);
       final ext = restLen * (1.0 - wheel.compression);
       wheel.worldPos.setFrom(_mountWorld);
@@ -759,11 +759,11 @@ final class VehiclePhysics {
 
   void _recomputeBasis() {
     state.right.setValues(1.0, 0.0, 0.0);
-    state.rotation.rotate(state.right);
+    VehicleState.rotateByQuaternion(state.rotation, state.right);
     state.up.setValues(0.0, 1.0, 0.0);
-    state.rotation.rotate(state.up);
+    VehicleState.rotateByQuaternion(state.rotation, state.up);
     state.forward.setValues(0.0, 0.0, -1.0);
-    state.rotation.rotate(state.forward);
+    VehicleState.rotateByQuaternion(state.rotation, state.forward);
   }
 
   void _worldToLocal(vm.Vector3 world, vm.Quaternion q, vm.Vector3 out) {

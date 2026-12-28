@@ -275,13 +275,36 @@ final class VehicleState {
     _slerpInto(prevRotation, rotation, t, outRot);
   }
 
+  /// Rotates [v] in place by unit quaternion [q] (`q * v * conjugate(q)`).
+  ///
+  /// Avoids `vector_math`'s `Quaternion.rotate`, which applies the inverse
+  /// (`conjugate(q) * v * q`).
+  static void rotateByQuaternion(vm.Quaternion q, vm.Vector3 v) {
+    final qx = q.x;
+    final qy = q.y;
+    final qz = q.z;
+    final qw = q.w;
+    final vx = v.x;
+    final vy = v.y;
+    final vz = v.z;
+
+    final tx = 2.0 * (qy * vz - qz * vy);
+    final ty = 2.0 * (qz * vx - qx * vz);
+    final tz = 2.0 * (qx * vy - qy * vx);
+    v.setValues(
+      vx + qw * tx + (qy * tz - qz * ty),
+      vy + qw * ty + (qz * tx - qx * tz),
+      vz + qw * tz + (qx * ty - qy * tx),
+    );
+  }
+
   void _recomputeBasis() {
     right.setValues(1.0, 0.0, 0.0);
-    rotation.rotate(right);
+    rotateByQuaternion(rotation, right);
     up.setValues(0.0, 1.0, 0.0);
-    rotation.rotate(up);
+    rotateByQuaternion(rotation, up);
     forward.setValues(0.0, 0.0, -1.0);
-    rotation.rotate(forward);
+    rotateByQuaternion(rotation, forward);
   }
 
   void _updateBasisAndWheelAnchors(VehicleSpec spec) {
@@ -289,7 +312,7 @@ final class VehicleState {
     for (var i = 0; i < wheels.length; i++) {
       final wheel = wheels[i];
       wheel.worldPos.setFrom(wheel.localOffset);
-      rotation.rotate(wheel.worldPos);
+      rotateByQuaternion(rotation, wheel.worldPos);
       wheel.worldPos.add(position);
       wheel.worldPos.addScaled(up, -spec.suspensionRestLength * 0.78);
     }
