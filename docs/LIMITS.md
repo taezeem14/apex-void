@@ -1,56 +1,63 @@
 # APEX//VOID Technical Limits
 
 This document tracks known platform, tooling, and architectural constraints
-without hiding trade-offs.
+honestly without hiding trade-offs or faking unsupported features.
 
 ## Rendering & GPU Backend
 
-- **Impeller Vulkan required for 3D gameplay**: `flutter_scene: 0.25.1` runs on
-  Flutter GPU over Impeller Vulkan. Android devices without Vulkan support are
-  directed to an explicit unsupported-device screen instead of attempting a
-  broken fallback render path.
-- **Vulkan marked `required="false"` in `AndroidManifest.xml`**: The manifest
-  intentionally declares `android.hardware.vulkan.level` / Vulkan support as
-  optional (`android:required="false"`) so unsupported devices can install the
-  application and view the clear fallback UI explaining the hardware requirement,
-  rather than hitting an opaque store incompatibility or runtime crash.
+- **Impeller Vulkan / OpenGL ES**: `flutter_scene: 0.25.1` runs on Flutter GPU
+  over Impeller. Vulkan is declared `android:required="false"` in
+  `AndroidManifest.xml` so Android 9+ devices (`minSdk 28`) can install the APK
+  and fall back to GLES or show `UnsupportedDeviceScreen` cleanly if Flutter GPU
+  fails to initialize.
 - **No Flutter GPU compute on GLES**: Compute shader passes are disabled on
-  OpenGL ES backends. Any runtime simulation, culling, or particle logic that
-  must remain portable executes on CPU within the `120 Hz` loop budget.
-- **Experimental planar reflections (M4)**: Planar reflection support is deferred
-  to M4 as an experimental feature subject to mobile bandwidth and frame-time
-  budgets. It may remain disabled on `low`/`medium` tiers or be cut if it
-  prevents steady `60 FPS` on target hardware.
-- **Shadow toggle trade-off**: The `low` quality profile pauses shadow cascades
-  via `shadowStrength = 0.0` rather than recompiling stripped shader variants.
-  This guarantees hitch-free runtime tier switches while retaining minor GPU
-  pipeline setup overhead.
+  OpenGL ES backends. All simulation, chunk visibility, AI, and rain streak
+  updates run on CPU with zero per-frame allocations.
+- **Experimental planar road reflections disabled on mobile**:
+  `RaceScene.experimentalPlanarReflection` defaults to `false` and
+  `planarReflectionActive` returns `false`. Rendering a full extra mirror pass
+  conflicts with single-attachment GLES and exceeds mobile bandwidth budgets.
+  Screen-space reflections (`Scene.screenSpaceReflections` on High / rain Medium)
+  and `EnvironmentMap.studio()` remain the stable fallback.
+- **Shadow toggle trade-off**: The `low` quality profile sets
+  `shadowStrength = 0.0` rather than toggling `DirectionalLight.castsShadow` so
+  runtime quality switches never stall to recompile shaders.
+
+## Audio Playback & Local Persistence Adapters
+
+- **Pure-Dart procedural audio synth backend**: `lib/audio/pcm_synth.dart`
+  generates valid 44-byte RIFF/WAVE mono PCM16 buffers for every sound effect,
+  4-layer engine drones, tyre squeal, wind rush, crowd ambience, and adaptive
+  synthwave loops, and `lib/audio/audio_mixer.dart` mixes all gains and pitches
+  live at zero allocation. **Real-time Android audio output plugin playback**
+  (`AudioTrack` / `miniaudio` / `flutter_soloud`) is not yet bundled in
+  `pubspec.yaml` to avoid unverified native plugin/Gradle conflicts on Flutter
+  `3.47.6`.
+- **Persistence storage adapter**: `lib/meta/save_store.dart` defines the
+  versioned `SaveSnapshot` (v2 schema with tested v1→v2 migration),
+  `abstract interface class SaveStore`, and JSON-round-tripping
+  `InMemorySaveStore`. A native SQLite/Drift adapter (`drift_flutter`) is ready
+  to plug into `SaveStore` once verified on a physical device build; progress
+  currently persists across screens in memory during a session.
 
 ## Platform & Device Scope
 
-- **Android `arm64` landscape only (`minSdk 28` / Android 9+)**: Initial builds
-  target 64-bit ARM Android 9+ devices locked to landscape orientation.
-  Devices on API 28 (Android 9) or without Vulkan run Impeller's OpenGL ES
-  path where supported; if Flutter GPU fails to start at runtime, the app
-  shows `UnsupportedDeviceScreen` instead of failing to parse/install.
-  Portrait layouts and 32-bit `armeabi-v7a` binaries are out of scope.
-- **Unverified hardware performance on M0**: Frame-rate targets (`60 FPS`
-  Medium/High, `30 FPS` Low) must be validated on physical arm64 Vulkan devices
-  as milestones progress; emulator timing is not representative.
+- **Android `arm64-v8a` landscape only (`minSdk 28` / Android 9+)**: 32-bit
+  `armeabi-v7a` and portrait layouts are out of scope.
+- **Signing**: Milestone pre-releases (`v*-m*`) use debug-fallback signing in
+  CI because the four Android release signing GitHub Secrets are not yet
+  configured. Stable `v1.0.0` tags in `.github/workflows/release.yml` strictly
+  require all four secrets.
+- **Physical device profiling pending**: Target frame rates (`60 FPS` Med/High,
+  `30 FPS` Low), touch feel, thermal throttling, and audio latency must be
+  verified on real Android 9+ arm64 hardware.
 
-## Development Environment & Build Limits
+## Feature Scope Limits
 
-- **No local APK builds on primary dev machine**: The local development machine
-  (Intel Pentium, 6 GB RAM) cannot reliably run full local Android Gradle/APK
-  builds. Android binary compilation and packaging are delegated to CI rather
-  than run locally.
-- **Persistence deferred to M6**: Local structured storage (`drift`) is not
-  included in M0–M5. Quality preferences and run data remain in memory until M6.
-
-## Feature Scope Limits (M0)
-
-- **No networking or backend**: Online multiplayer, cloud leaderboards, and
-  user-shared track editing are documented as v2 interface designs in
-  `docs/ARCHITECTURE.md` only.
-- **Procedural placeholder world**: M0 contains no final authored tracks,
-  vehicles, audio, or licensed textures (see `docs/ASSETS.md`).
+- **Offline single-player only**: Zero networking, cloud leaderboards, ads, or
+  in-app purchases.
+- **Pure-Dart tilt/gamepad inputs**: `ControlScheme` settings and sensitivity
+  / deadzone values are persisted and wired for steering sensitivity; hardware
+  keyboard and multi-touch controls are active in `RaceScreen`. Physical
+  accelerometer/gyroscope plugin integration is deferred until native plugin
+  verification.
