@@ -61,7 +61,24 @@ jobs:
           exit "${status}"
 
       - name: Run unit & widget tests
-        run: flutter test
+        run: |
+          set +e
+          output=$(flutter test -r expanded 2>&1)
+          status=$?
+          printf '%s\n' "${output}"
+          if [ "${status}" -ne 0 ]; then
+            {
+              echo "### flutter test output"
+              echo ""
+              echo '```text'
+              printf '%s\n' "${output}" | tail -n 160
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            printf '%s\n' "${output}" | grep -E '\[E\]|Expected:|Actual:|Which:|══╡|Some tests failed|Failed to load|Error:|Exception:' | head -n 40 | while IFS= read -r line; do
+              echo "::error title=flutter test::${line}"
+            done
+          fi
+          exit "${status}"
 
   build-android-m0:
     name: Build Android M0 APK (arm64-v8a)
