@@ -7,7 +7,7 @@ import 'package:apex_void/ui/theme/apex_theme.dart';
 import 'package:apex_void/ui/widgets/apex_button.dart';
 import 'package:apex_void/ui/widgets/telemetry_overlay.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_scene/scene.dart';
+import 'package:flutter_scene/scene.dart' show Scene, SceneView;
 
 /// M0 verification screen displaying the lit PBR test cube with throttled
 /// telemetry, quality tier controls, and pause/resume rotation.

@@ -246,9 +246,7 @@ abstract final class ApexTheme {
         style: TextButton.styleFrom(
           foregroundColor: ApexColors.primary,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          shape: const RoundedRectangleBorder(
-            borderRadius: ApexMetrics.sharpRadius,
-          ),
+          shape: const RoundedRectangleBorder(),
           textStyle: ApexTextStyles.buttonLabel,
         ),
       ),

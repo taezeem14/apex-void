@@ -395,9 +395,21 @@ class M0CubeScene {
 
       _yawQuat.setAxisAngle(_axisY, yaw);
       _pitchQuat.setAxisAngle(_axisX, pitch);
-      _heroRotation
-        ..setFrom(_yawQuat)
-        ..multiply(_pitchQuat);
+      // Zero-allocation Hamilton product: _heroRotation = _yawQuat * _pitchQuat.
+      final double ax = _yawQuat.x;
+      final double ay = _yawQuat.y;
+      final double az = _yawQuat.z;
+      final double aw = _yawQuat.w;
+      final double bx = _pitchQuat.x;
+      final double by = _pitchQuat.y;
+      final double bz = _pitchQuat.z;
+      final double bw = _pitchQuat.w;
+      _heroRotation.setValues(
+        (aw * bx) + (ax * bw) + (ay * bz) - (az * by),
+        (aw * by) - (ax * bz) + (ay * bw) + (az * bx),
+        (aw * bz) + (ax * by) - (ay * bx) + (az * bw),
+        (aw * bw) - (ax * bx) - (ay * by) - (az * bz),
+      );
 
       final double bobOffset =
           math.sin(_animTimeSeconds * _heroBobSpeedRad) * _heroBobAmplitude;
