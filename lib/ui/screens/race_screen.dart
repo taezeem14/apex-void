@@ -12,6 +12,7 @@ import 'package:apex_void/ui/screens/unsupported_device_screen.dart';
 import 'package:apex_void/ui/theme/apex_theme.dart';
 import 'package:apex_void/ui/widgets/apex_button.dart';
 import 'package:apex_void/ui/widgets/arcade_2d_race_view.dart';
+import 'package:apex_void/ui/widgets/arcade_3d_race_view.dart';
 import 'package:apex_void/ui/widgets/speed_hud.dart';
 import 'package:apex_void/ui/widgets/touch_controls.dart';
 import 'package:apex_void/ui/widgets/track_minimap.dart';
@@ -132,10 +133,15 @@ class _RaceScreenState extends State<RaceScreen>
   Offset? _lastPhotoDrag;
 
   String get _renderModeLabel => switch (_renderMode) {
-    RaceRenderMode.autoSafe3d => '3D SAFE',
-    RaceRenderMode.full3d => '3D FULL',
+    RaceRenderMode.arcade3d => '3D',
+    RaceRenderMode.autoSafe3d => 'GPU',
+    RaceRenderMode.full3d => 'FULL',
     RaceRenderMode.arcade2d => '2D',
   };
+
+  bool get _isCanvasMode =>
+      _renderMode == RaceRenderMode.arcade3d ||
+      _renderMode == RaceRenderMode.arcade2d;
 
   @override
   void initState() {
@@ -186,7 +192,7 @@ class _RaceScreenState extends State<RaceScreen>
     }
 
     _ticker2d = createTicker((Duration elapsed) {
-      if (_renderMode != RaceRenderMode.arcade2d || !_sceneReady) {
+      if (!_isCanvasMode || !_sceneReady) {
         _lastTickerElapsed = elapsed;
         return;
       }
@@ -218,8 +224,8 @@ class _RaceScreenState extends State<RaceScreen>
     });
 
     _resetRaceState();
-    if (_renderMode == RaceRenderMode.arcade2d) {
-      _activate2dMode();
+    if (_isCanvasMode) {
+      _activateCanvasMode(_renderMode);
     } else {
       unawaited(
         _initialize3dScene(safeMode: _renderMode == RaceRenderMode.autoSafe3d),
@@ -227,10 +233,10 @@ class _RaceScreenState extends State<RaceScreen>
     }
   }
 
-  void _activate2dMode() {
+  void _activateCanvasMode(RaceRenderMode mode) {
     _raceScene?.dispose();
     _raceScene = null;
-    _renderMode = RaceRenderMode.arcade2d;
+    _renderMode = mode;
     _initError = null;
     _sceneReady = true;
     _photoMode = false;
@@ -250,8 +256,8 @@ class _RaceScreenState extends State<RaceScreen>
         _initError = null;
         _sceneReady = false;
         _loadStage = safeMode
-            ? 'INIT GPU (GLES-SAFE 3D)...'
-            : 'INIT GPU (FULL 3D PBR)...';
+            ? 'INIT FLUTTER GPU (ANDROID 10+)...'
+            : 'INIT FULL GPU PBR (VULKAN)...';
       });
     }
 
@@ -264,7 +270,16 @@ class _RaceScreenState extends State<RaceScreen>
     _raceScene = nextScene;
 
     try {
-      await Scene.initializeStaticResources();
+      await Scene.initializeStaticResources().timeout(
+        const Duration(seconds: 6),
+        onTimeout: () {
+          throw TimeoutException(
+            'Flutter GPU (Impeller) did not respond within 6s. '
+            'Android 9 (API 28) falls back to Skia without Vulkan; '
+            'tap PLAY ARCADE 3D to race in full behind-the-car 3D.',
+          );
+        },
+      );
       if (!mounted) return;
       setState(() {
         _loadStage = safeMode
@@ -296,14 +311,15 @@ class _RaceScreenState extends State<RaceScreen>
 
   void _cycleRenderMode() {
     final next = switch (_renderMode) {
-      RaceRenderMode.autoSafe3d => RaceRenderMode.arcade2d,
-      RaceRenderMode.arcade2d => RaceRenderMode.full3d,
-      RaceRenderMode.full3d => RaceRenderMode.autoSafe3d,
+      RaceRenderMode.arcade3d => RaceRenderMode.arcade2d,
+      RaceRenderMode.arcade2d => RaceRenderMode.autoSafe3d,
+      RaceRenderMode.autoSafe3d => RaceRenderMode.full3d,
+      RaceRenderMode.full3d => RaceRenderMode.arcade3d,
     };
     widget.controller.setRenderMode(next);
     _renderMode = next;
-    if (next == RaceRenderMode.arcade2d) {
-      setState(_activate2dMode);
+    if (next == RaceRenderMode.arcade3d || next == RaceRenderMode.arcade2d) {
+      setState(() => _activateCanvasMode(next));
     } else {
       unawaited(
         _initialize3dScene(safeMode: next == RaceRenderMode.autoSafe3d),
@@ -311,9 +327,9 @@ class _RaceScreenState extends State<RaceScreen>
     }
   }
 
-  void _switchTo2dFromError() {
-    widget.controller.setRenderMode(RaceRenderMode.arcade2d);
-    setState(_activate2dMode);
+  void _switchToArcade3dFallback() {
+    widget.controller.setRenderMode(RaceRenderMode.arcade3d);
+    setState(() => _activateCanvasMode(RaceRenderMode.arcade3d));
   }
 
   void _resetRaceState() {
@@ -714,7 +730,7 @@ class _RaceScreenState extends State<RaceScreen>
             safeMode: _renderMode == RaceRenderMode.autoSafe3d,
           ),
         ),
-        onPlay2dFallback: _switchTo2dFromError,
+        onPlay2dFallback: _switchToArcade3dFallback,
       );
     }
 
@@ -739,7 +755,19 @@ class _RaceScreenState extends State<RaceScreen>
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              if (_sceneReady && _renderMode == RaceRenderMode.arcade2d)
+              if (_sceneReady && _renderMode == RaceRenderMode.arcade3d)
+                Arcade3dRaceView(
+                  frameTick: _frame2dTick,
+                  track: _track,
+                  biome: widget.biome,
+                  weather: widget.weather,
+                  playerState: _playerCar.state,
+                  playerPaintColor: customPaint,
+                  aiCars: _hasActiveAi ? _aiField.cars : _emptyAiCars,
+                  cameraMode: _chaseCamera.mode,
+                  reducedMotion: acc.reducedMotion,
+                )
+              else if (_sceneReady && _renderMode == RaceRenderMode.arcade2d)
                 Arcade2dRaceView(
                   frameTick: _frame2dTick,
                   track: _track,
@@ -777,7 +805,7 @@ class _RaceScreenState extends State<RaceScreen>
                     loadingBuilder: (_, double p) => _LoadingPanel(
                       progress: p,
                       stage: _loadStage,
-                      onSwitch2d: _switchTo2dFromError,
+                      onSwitch2d: _switchToArcade3dFallback,
                     ),
                     errorBuilder: (_, Object e, VoidCallback retry) =>
                         UnsupportedDeviceScreen(
@@ -786,7 +814,7 @@ class _RaceScreenState extends State<RaceScreen>
                             retry();
                             unawaited(_initialize3dScene(safeMode: true));
                           },
-                          onPlay2dFallback: _switchTo2dFromError,
+                          onPlay2dFallback: _switchToArcade3dFallback,
                         ),
                   ),
                 )
@@ -794,7 +822,7 @@ class _RaceScreenState extends State<RaceScreen>
                 _LoadingPanel(
                   progress: 0,
                   stage: _loadStage,
-                  onSwitch2d: _switchTo2dFromError,
+                  onSwitch2d: _switchToArcade3dFallback,
                 ),
               if (_sceneReady && !_photoMode) ...<Widget>[
                 SpeedHud(
@@ -968,8 +996,9 @@ class _RaceScreenState extends State<RaceScreen>
                     widget.controller.setRenderMode(m);
                     _renderMode = m;
                     _paused = false;
-                    if (m == RaceRenderMode.arcade2d) {
-                      setState(_activate2dMode);
+                    if (m == RaceRenderMode.arcade3d ||
+                        m == RaceRenderMode.arcade2d) {
+                      setState(() => _activateCanvasMode(m));
                     } else {
                       unawaited(
                         _initialize3dScene(
@@ -1224,16 +1253,20 @@ class _RacePauseModal extends StatelessWidget {
                   activeColor: ApexColors.acid,
                   options: const <ApexSegmentOption<RaceRenderMode>>[
                     ApexSegmentOption(
+                      value: RaceRenderMode.arcade3d,
+                      label: '3D',
+                    ),
+                    ApexSegmentOption(
                       value: RaceRenderMode.autoSafe3d,
-                      label: '3D SAFE',
+                      label: 'GPU',
                     ),
                     ApexSegmentOption(
                       value: RaceRenderMode.full3d,
-                      label: '3D FULL',
+                      label: 'FULL',
                     ),
                     ApexSegmentOption(
                       value: RaceRenderMode.arcade2d,
-                      label: '2D ARCADE',
+                      label: '2D',
                     ),
                   ],
                   selected: renderMode,
@@ -1371,7 +1404,8 @@ class _LoadingPanel extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               ApexButton(
-                label: 'SKIP 3D → PLAY 2D ARCADE',
+                label: 'PLAY ARCADE 3D NOW',
+                variant: ApexButtonVariant.acid,
                 compact: true,
                 onPressed: onSwitch2d,
               ),

@@ -458,7 +458,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                               CrossAxisAlignment.stretch,
                                           children: <Widget>[
                                             ApexSegmentStrip<RaceRenderMode>(
-                                              caption: 'Mode',
+                                              caption: 'View',
                                               activeColor: ApexColors.acid,
                                               options:
                                                   const <
@@ -468,13 +468,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   >[
                                                     ApexSegmentOption(
                                                       value: RaceRenderMode
+                                                          .arcade3d,
+                                                      label: '3D',
+                                                    ),
+                                                    ApexSegmentOption(
+                                                      value: RaceRenderMode
                                                           .autoSafe3d,
-                                                      label: '3D SAFE',
+                                                      label: 'GPU',
                                                     ),
                                                     ApexSegmentOption(
                                                       value:
                                                           RaceRenderMode.full3d,
-                                                      label: '3D FULL',
+                                                      label: 'FULL',
                                                     ),
                                                     ApexSegmentOption(
                                                       value: RaceRenderMode
