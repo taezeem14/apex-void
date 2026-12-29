@@ -124,7 +124,7 @@ class _UnsupportedDeviceScreenState extends State<UnsupportedDeviceScreen> {
                           children: <Widget>[
                             if (widget.onPlay2dFallback != null)
                               ApexButton(
-                                label: 'Play 2D Arcade',
+                                label: 'Play Arcade 3D',
                                 icon: Icons.play_arrow_sharp,
                                 variant: ApexButtonVariant.acid,
                                 onPressed: widget.onPlay2dFallback,

@@ -71,7 +71,7 @@ class GameController extends ChangeNotifier {
 
   SaveSnapshot _snapshot;
   QualityPreference _qualityPreference;
-  RaceRenderMode _renderMode = RaceRenderMode.autoSafe3d;
+  RaceRenderMode _renderMode = RaceRenderMode.arcade3d;
   ChampionshipSeries _championship = ChampionshipSeries.createDefault();
   ReplayData? _lastReplay;
   bool _loaded = false;

@@ -70,7 +70,15 @@ class _M0CubeScreenState extends State<M0CubeScreen> {
     }
 
     try {
-      await Scene.initializeStaticResources();
+      await Scene.initializeStaticResources().timeout(
+        const Duration(seconds: 6),
+        onTimeout: () {
+          throw TimeoutException(
+            'Flutter GPU (Impeller) did not respond within 6s. '
+            'Android 9 (API 28) falls back to Skia without Vulkan.',
+          );
+        },
+      );
       if (!mounted) return;
       if (!_cubeScene.isBuilt) {
         _cubeScene.buildScene();
