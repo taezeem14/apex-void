@@ -1,15 +1,19 @@
 /// Rendering pipeline selected by the player for race sessions.
 enum RaceRenderMode {
-  /// Default GLES-safe 3D pipeline (disables bloom, SSR, god rays, fog, 3D LUT,
-  /// and procedural pixel uploads to prevent Android 9 white screens).
+  /// Default universal chase-cam perspective 3D renderer powered by pure
+  /// Flutter Canvas (zero Impeller/Vulkan dependency; runs at 60 FPS on
+  /// Android 9 and older GPUs while driving the exact same 120 Hz physics).
+  arcade3d,
+
+  /// GLES-safe `flutter_scene` 3D pipeline (skips bloom, SSR, god rays, fog,
+  /// 3D LUT, and procedural pixel uploads; requires Impeller / Android 10+).
   autoSafe3d,
 
-  /// Full 3D PBR pipeline including procedural normal/ORM textures, fog, bloom,
-  /// 3D color-grading LUT, SSR, and god rays (recommended for Vulkan devices).
+  /// Full `flutter_scene` 3D PBR pipeline including normal/ORM textures, fog,
+  /// bloom, 3D color-grading LUT, SSR, and god rays (Vulkan devices).
   full3d,
 
-  /// Pure Flutter Canvas 2D neon-arcade fallback powered by the same 120 Hz
-  /// physics, AI field, spline track, and rules engine.
+  /// Pure Flutter Canvas 2D top-down follow-camera view.
   arcade2d,
 }
 
@@ -19,10 +23,10 @@ abstract final class GameConfig {
   static const String appName = 'APEX//VOID';
 
   /// Active development milestone identifier.
-  static const String milestone = 'M8';
+  static const String milestone = 'M9';
 
   /// Semantic application version matching pubspec metadata.
-  static const String version = '0.10.0';
+  static const String version = '0.11.0';
 
   /// Fixed simulation tick rate in hertz.
   static const int fixedStepHz = 120;

@@ -248,7 +248,7 @@ jobs:
         run: rm -f "${RUNNER_TEMP}/upload-keystore.jks"
 
   publish-m0-prerelease:
-    name: Publish v0.10.0-m8 Pre-release
+    name: Publish v0.11.0-m9 Pre-release
     needs: build-android-m0
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -272,16 +272,11 @@ jobs:
         run: |
           : > SHA256SUMS.txt
           {
-            echo "## APEX//VOID v0.10.0-m8 (UI Overhaul + Safe 3D + 2D Arcade Fallback)"
+            echo "## APEX//VOID v0.11.0-m9 (Universal Chase-Cam 3D + GPU Timeout Fix)"
             echo ""
-            echo "Android \`arm64-v8a\` test build (\`minSdk 28\` / Android 9+, landscape, bundled SIL OFL 1.1 fonts, Impeller + Flutter GPU \`flutter_scene: 0.25.1\`)."
+            echo "Android \`arm64-v8a\` test build (\`minSdk 28\` / Android 9+, landscape, bundled SIL OFL 1.1 fonts)."
             echo ""
-            echo "> **Signing note**: Debug-signed test build unless all four Android release signing secrets are configured in repository settings. Never commit keystores to the repo."
-            echo ""
-            echo "### What's New in M8"
-            echo "- Fixed Play white screen root causes: GLES-safe 3D default (no LUT/bloom/SSR/fog/pixel uploads), global dark ErrorWidget, live build-stage diagnostics, and **one-tap playable 2D Arcade Fallback** mode."
-            echo "- Bundled offline racing typography: **Russo One**, **Chakra Petch**, and **Space Mono** (SIL OFL 1.1)."
-            echo "- Complete UI overhaul with animated synthwave horizon backdrop, slanted motorsport mode cards, procedural GT showroom preview in Garage, and HexGL/WipEout-inspired race HUD."
+            echo "> **Why GPU 3D didn't load on Android 9:** \`flutter_scene\` requires Flutter GPU / Impeller (Android 10+ / API 29+ default). Android 9 falls back to Skia without Vulkan. M9 adds a **pure-Canvas chase-cam 3D perspective renderer** as the default \`3D\` mode so Android 9 phones play in real behind-the-car 3D instantly, plus a 6s timeout on \`GPU\` mode."
             echo ""
             echo "### Artifacts"
             echo ""
@@ -306,12 +301,12 @@ jobs:
             echo ""
           } >> release-notes.md
 
-      - name: Publish v0.10.0-m8 GitHub Pre-release
+      - name: Publish v0.11.0-m9 GitHub Pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.10.0-m8
+          tag_name: v0.11.0-m9
           target_commitish: ${{ github.sha }}
-          name: APEX//VOID v0.10.0-m8 (UI Overhaul + Safe 3D + 2D Arcade)
+          name: APEX//VOID v0.11.0-m9 (Universal Chase-Cam 3D)
           prerelease: true
           make_latest: 'false'
           body_path: release-notes.md

@@ -14,6 +14,7 @@ export 'theme/apex_theme.dart';
 export 'widgets/animated_backdrop.dart';
 export 'widgets/apex_button.dart';
 export 'widgets/arcade_2d_race_view.dart';
+export 'widgets/arcade_3d_race_view.dart';
 export 'widgets/car_preview_card.dart';
 export 'widgets/speed_hud.dart';
 export 'widgets/telemetry_overlay.dart';
